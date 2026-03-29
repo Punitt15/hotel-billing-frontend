@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 const HotelDashboard = () => {
   const [bills, setBills] = useState([]);
   const [hotel, setHotel] = useState(null);
+  const [toast, setToast] = useState({ message: '', type: '', visible: false });
   const [newBill, setNewBill] = useState({
     guestName: "",
     roomNo: "",
@@ -17,16 +18,27 @@ const HotelDashboard = () => {
     sgst: 2.5,
     discount: "",
     advance: "",
-    totalAmount: ""
+    totalAmount: "",
+    companyName: ""
   });
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedBill, setSelectedBill] = useState(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editingBill, setEditingBill] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalBills, setTotalBills] = useState(0);
   const [billsPerPage] = useState(10);
+  const [arrivalDateFilter, setArrivalDateFilter] = useState("");
   const navigate = useNavigate();
+
+  const showToast = (message, type = 'success') => {
+    setToast({ message, type, visible: true });
+    setTimeout(() => {
+      setToast({ message: '', type: '', visible: false });
+    }, 3000);
+  };
 
   const formatDate = (date) => {
     const d = new Date(date);
@@ -38,23 +50,20 @@ const HotelDashboard = () => {
 
   const fetchHotelDetails = async () => {
     try {
-      // Get hotel details from login API response stored in localStorage
       const token = localStorage.getItem("token");
-      const hotelData = localStorage.getItem("hotelData");
-      
+      const hotelData = localStorage.getItem("user");
+
       if (hotelData) {
         const hotel = JSON.parse(hotelData);
         setHotel(hotel);
-        localStorage.setItem("hotelName", hotel.name); // Store for future use
+        localStorage.setItem("hotelName", hotel.name);
       } else if (token) {
-        // Fallback: try to fetch hotel details from API
         try {
           const res = await api.get("/hotel/details");
           setHotel(res.data);
           localStorage.setItem("hotelName", res.data.name);
         } catch (apiErr) {
           console.error("Failed to fetch hotel details from API:", apiErr);
-          // Use fallback hotel name
           setHotel({ name: "Hotel" });
         }
       }
@@ -64,24 +73,22 @@ const HotelDashboard = () => {
     }
   };
 
-  const fetchBills = async (page = 1) => {
+  const fetchBills = async (page = 1, arrivalDate = arrivalDateFilter) => {
     try {
-      const res = await api.get(`/bills?page=${page}&limit=${billsPerPage}`);
-      
-      // Handle different response structures
+      const url = `/bills?page=${page}&limit=${billsPerPage}${arrivalDate ? `&arrivalDate=${arrivalDate}` : ''}`;
+      const res = await api.get(url);
+
       if (res.data && res.data.bills && Array.isArray(res.data.bills)) {
         setBills(res.data.bills);
         setTotalPages(res.data.pagination?.totalPages || 1);
         setCurrentPage(res.data.pagination?.currentPage || page);
         setTotalBills(res.data.pagination?.totalBills || res.data.bills.length);
       } else if (Array.isArray(res.data)) {
-        // Fallback if API returns just array of bills
         setBills(res.data);
         setTotalPages(1);
         setCurrentPage(page);
         setTotalBills(res.data.length);
       } else {
-        // Fallback for empty or unexpected response
         setBills([]);
         setTotalPages(1);
         setCurrentPage(page);
@@ -89,7 +96,6 @@ const HotelDashboard = () => {
       }
     } catch (err) {
       console.error("Failed to fetch bills:", err);
-      // Set fallback values on error
       setBills([]);
       setTotalPages(1);
       setCurrentPage(page);
@@ -103,13 +109,13 @@ const HotelDashboard = () => {
     const miscellaneous = parseFloat(bill.miscellaneous) || 0;
     const discount = parseFloat(bill.discount) || 0;
     const advance = parseFloat(bill.advance) || 0;
-    
+
     const subtotal = roomRent + extraCharges + miscellaneous;
     const cgstAmount = subtotal * (parseFloat(bill.cgst) / 100);
     const sgstAmount = subtotal * (parseFloat(bill.sgst) / 100);
     const totalWithTax = subtotal + cgstAmount + sgstAmount;
     const finalTotal = totalWithTax - discount - advance;
-    
+
     return {
       subtotal: subtotal.toFixed(2),
       cgstAmount: cgstAmount.toFixed(2),
@@ -119,12 +125,58 @@ const HotelDashboard = () => {
     };
   };
 
+  // ─── Shared bill breakdown HTML builder (used in print window) ───────────────
+  const buildBillTableHTML = (bill) => {
+    const roomRent = parseFloat(bill.roomRent) || 0;
+    const extraCharges = parseFloat(bill.extraCharges) || 0;
+    const miscellaneous = parseFloat(bill.miscellaneous) || 0;
+    const cgst = parseFloat(bill.cgst) || 0;
+    const sgst = parseFloat(bill.sgst) || 0;
+    const discount = parseFloat(bill.discount) || 0;
+    const advance = parseFloat(bill.advance) || 0;
+
+    const subtotal = roomRent + extraCharges + miscellaneous;
+    const cgstAmount = subtotal * (cgst / 100);
+    const sgstAmount = subtotal * (sgst / 100);
+    const totalWithTax = subtotal + cgstAmount + sgstAmount;
+    const finalTotal = totalWithTax - discount - advance;
+
+    const fmt = (n) => `₹${n.toFixed(2)}`;
+
+    let rows = `
+      <tr><td>Room Charges</td><td>${fmt(roomRent)}</td></tr>
+    `;
+
+    if (extraCharges > 0) {
+      rows += `<tr><td>Extra Charges</td><td>${fmt(extraCharges)}</td></tr>`;
+    }
+    if (miscellaneous > 0) {
+      rows += `<tr><td>Miscellaneous</td><td>${fmt(miscellaneous)}</td></tr>`;
+    }
+
+    rows += `
+      <tr class="row-subtotal"><td><strong>Subtotal</strong></td><td><strong>${fmt(subtotal)}</strong></td></tr>
+      <tr class="row-tax"><td>CGST (${cgst}%)</td><td>${fmt(cgstAmount)}</td></tr>
+      <tr class="row-tax"><td>SGST (${sgst}%)</td><td>${fmt(sgstAmount)}</td></tr>
+      <tr class="row-total-tax"><td><strong>Total (with Tax)</strong></td><td><strong>${fmt(totalWithTax)}</strong></td></tr>
+    `;
+
+    if (discount > 0) {
+      rows += `<tr class="row-deduction"><td>Discount</td><td>-${fmt(discount)}</td></tr>`;
+    }
+    if (advance > 0) {
+      rows += `<tr class="row-deduction"><td>Advance Paid</td><td>-${fmt(advance)}</td></tr>`;
+    }
+
+    return { rows, finalTotal: fmt(finalTotal) };
+  };
+
   const createBill = async () => {
     if (!newBill.guestName || !newBill.roomRent) {
-      alert("Please fill in all required fields");
+      showToast("Please fill in all required fields", 'error');
       return;
     }
-    
+
     const calculated = calculateTotalAmount(newBill);
     const billToSubmit = {
       ...newBill,
@@ -137,25 +189,32 @@ const HotelDashboard = () => {
       advance: parseFloat(newBill.advance) || 0,
       totalAmount: parseFloat(calculated.finalTotal)
     };
-    
-    await api.post("/bills", billToSubmit);
-    fetchBills(currentPage);
-    // Clear form after successful creation
-    setNewBill({
-      guestName: "",
-      roomNo: "",
-      arrivalDate: "",
-      departureDate: "",
-      roomRent: "",
-      extraCharges: "",
-      miscellaneous: "",
-      cgst: 2.5,
-      sgst: 2.5,
-      discount: "",
-      advance: "",
-      totalAmount: ""
-    });
-    setShowCreateForm(false);
+
+    try {
+      await api.post("/bills", billToSubmit);
+      showToast("Bill created successfully!", 'success');
+      fetchBills(currentPage);
+      setNewBill({
+        guestName: "",
+        roomNo: "",
+        arrivalDate: "",
+        departureDate: "",
+        roomRent: "",
+        extraCharges: "",
+        miscellaneous: "",
+        cgst: 2.5,
+        sgst: 2.5,
+        discount: "",
+        advance: "",
+        totalAmount: "",
+        companyName: ""
+      });
+      setShowCreateForm(false);
+    } catch (error) {
+      console.error("Error creating bill:", error);
+      const errorMessage = error.response?.data?.message || error.response?.data?.error || "Failed to create bill. Please try again.";
+      showToast(errorMessage, 'error');
+    }
   };
 
   const deleteBill = async (billId) => {
@@ -170,78 +229,621 @@ const HotelDashboard = () => {
     setIsModalOpen(true);
   };
 
+  // ─── Modern full-page previewBill ────────────────────────────────────────────
   const previewBill = (bill) => {
-    // This will open a new window with bill preview
+    const { rows, finalTotal } = buildBillTableHTML(bill);
+    const logoUrl = hotel?.logoUrl || hotel?.logo || null;
+
+    const stayDays = (bill.arrivalDate && bill.departureDate)
+      ? Math.max(1, Math.round((new Date(bill.departureDate) - new Date(bill.arrivalDate)) / (1000 * 60 * 60 * 24)))
+      : null;
+
     const printWindow = window.open('', '_blank');
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Bill Preview</title>
+          <title></title>
           <style>
-            body { font-family: Arial, sans-serif; padding: 20px; }
-            .header { text-align: center; border-bottom: 2px solid #333; padding-bottom: 20px; margin-bottom: 20px; }
-            .bill-info { display: flex; justify-content: space-between; margin-bottom: 20px; }
-            .customer-info { margin-bottom: 20px; }
-            .bill-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-            .bill-table th, .bill-table td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-            .bill-table th { background-color: #f2f2f2; }
-            .total { text-align: right; font-weight: bold; font-size: 18px; }
-            .footer { text-align: center; margin-top: 30px; font-style: italic; }
+            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+            * { box-sizing: border-box; margin: 0; padding: 0; }
+
+            @page {
+              size: A4;
+              margin: 0;
+            }
+
+            body {
+              font-family: 'Inter', Arial, sans-serif;
+              background: #fff;
+              color: #1a1a2e;
+              width: 210mm;
+              min-height: 297mm;
+              margin: 0 auto;
+              display: flex;
+              flex-direction: column;
+            }
+
+            /* ── TOP BANNER ── */
+            .banner {
+              background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%);
+              color: #fff;
+              padding: 36px 48px 30px;
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+            }
+            .banner-left { display: flex; align-items: center; gap: 18px; }
+            .logo-circle {
+              width: 72px; height: 72px; border-radius: 50%;
+              background: rgba(255,255,255,0.15);
+              border: 2px solid rgba(255,255,255,0.3);
+              display: flex; align-items: center; justify-content: center;
+              overflow: hidden; flex-shrink: 0;
+            }
+            .logo-circle img { width: 100%; height: 100%; object-fit: cover; }
+            .logo-initials {
+              font-size: 26px; font-weight: 700; color: #fff; letter-spacing: 1px;
+            }
+            .hotel-name { font-size: 26px; font-weight: 700; letter-spacing: 0.5px; }
+            .hotel-sub  { font-size: 12px; color: rgba(255,255,255,0.7); margin-top: 4px; line-height: 1.6; }
+            .banner-right { text-align: right; }
+            .invoice-label {
+              font-size: 11px; font-weight: 600; letter-spacing: 3px;
+              color: rgba(255,255,255,0.5); text-transform: uppercase; margin-bottom: 6px;
+            }
+            .invoice-number { font-size: 32px; font-weight: 700; color: #e2b96f; }
+            .invoice-date   { font-size: 12px; color: rgba(255,255,255,0.6); margin-top: 4px; }
+
+            /* ── GOLD ACCENT BAR ── */
+            .accent-bar {
+              height: 5px;
+              background: linear-gradient(90deg, #e2b96f, #f5d58e, #e2b96f);
+            }
+
+            /* ── BODY CONTENT ── */
+            .content { padding: 36px 48px; flex: 1; display: flex; flex-direction: column; gap: 28px; }
+
+            /* ── INFO CARDS ROW ── */
+            .info-row { display: flex; gap: 16px; }
+            .info-card {
+              flex: 1; background: #f8f9ff; border: 1px solid #e8eaf6;
+              border-radius: 10px; padding: 18px 20px;
+            }
+            .info-card-label {
+              font-size: 10px; font-weight: 600; letter-spacing: 2px;
+              text-transform: uppercase; color: #8892b0; margin-bottom: 10px;
+            }
+            .info-card-value { font-size: 15px; font-weight: 600; color: #1a1a2e; line-height: 1.5; }
+            .info-card-sub   { font-size: 12px; color: #6b7280; margin-top: 3px; }
+
+            .stay-badge {
+              display: inline-block; background: #e2b96f; color: #1a1a2e;
+              font-size: 11px; font-weight: 700; padding: 3px 10px;
+              border-radius: 20px; margin-top: 6px;
+            }
+
+            /* ── CHARGES TABLE ── */
+            .section-title {
+              font-size: 11px; font-weight: 700; letter-spacing: 2px;
+              text-transform: uppercase; color: #8892b0; margin-bottom: 12px;
+            }
+            table {
+              width: 100%; border-collapse: collapse; font-size: 13.5px;
+            }
+            thead tr {
+              background: linear-gradient(135deg, #1a1a2e, #0f3460);
+              color: #fff;
+            }
+            thead th {
+              padding: 12px 16px; font-weight: 600;
+              font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase;
+            }
+            thead th:last-child { text-align: right; }
+            tbody tr { border-bottom: 1px solid #f0f0f8; }
+            tbody tr:nth-child(even) { background: #fafafa; }
+            tbody td { padding: 12px 16px; color: #374151; }
+            tbody td:last-child { text-align: right; font-weight: 500; }
+
+            tr.row-subtotal td {
+              background: #f0f2ff; font-weight: 700;
+              color: #1a1a2e; border-top: 2px solid #e8eaf6;
+            }
+            tr.row-tax td   { color: #4b5563; font-size: 13px; }
+            tr.row-total-tax td {
+              background: #e8eaf6; font-weight: 700; color: #1a1a2e;
+            }
+            tr.row-deduction td {
+              color: #dc2626; font-style: italic;
+            }
+
+            /* ── BALANCE DUE ── */
+            .balance-section {
+              background: linear-gradient(135deg, #1a1a2e 0%, #0f3460 100%);
+              border-radius: 12px; padding: 22px 28px;
+              display: flex; justify-content: space-between; align-items: center;
+            }
+            .balance-label { color: rgba(255,255,255,0.7); font-size: 13px; font-weight: 500; }
+            .balance-label span { display: block; color: #fff; font-size: 17px; font-weight: 700; margin-top: 2px; }
+            .balance-amount { font-size: 36px; font-weight: 800; color: #e2b96f; letter-spacing: -1px; }
+
+            /* ── FOOTER ── */
+            .footer {
+              background: #f8f9ff; border-top: 1px solid #e8eaf6;
+              padding: 20px 48px; display: flex;
+              justify-content: space-between; align-items: center;
+            }
+            .footer-msg { font-size: 13px; font-style: italic; color: #6b7280; }
+            .footer-brand { font-size: 11px; color: #9ca3af; text-align: right; }
+            .footer-brand strong { display: block; color: #4b5563; }
+
+            @media print {
+              body { width: 210mm; min-height: 297mm; }
+              @page { margin: 0; }
+            }
           </style>
         </head>
         <body>
-          <div class="header">
-            <h1>${hotel?.name || 'Hotel'}</h1>
-            <p>${hotel?.address || 'Hotel Address'}</p>
-            <p>Phone: ${hotel?.phone || 'N/A'}</p>
-            ${hotel?.gstNumber ? `<p>GST: ${hotel.gstNumber}</p>` : ''}
-          </div>
-          
-          <div class="bill-info">
-            <div>
-              <p><strong>Bill Number:</strong> #${bill.billNumber || 'N/A'}</p>
-              <p><strong>Date:</strong> ${new Date().toLocaleDateString()}</p>
+
+          <!-- BANNER -->
+          <div class="banner">
+            <div class="banner-left">
+              <div class="logo-circle">
+                ${logoUrl
+        ? `<img src="${logoUrl}" alt="logo"/>`
+        : `<span class="logo-initials">${(hotel?.name || 'H').charAt(0).toUpperCase()}</span>`
+      }
+              </div>
+              <div>
+                <div class="hotel-name">${hotel?.name || 'Hotel'}</div>
+                <div class="hotel-sub">
+                  ${hotel?.address || ''}
+                  ${hotel?.phone ? `<br/>📞 ${hotel.phone}${hotel?.secondaryPhone ? ' &nbsp;|&nbsp; ' + hotel.secondaryPhone : ''}` : ''}
+                  ${hotel?.gstNumber ? `<br/>GST: ${hotel.gstNumber}` : ''}
+                </div>
+              </div>
             </div>
-            <div>
-              <p><strong>Status:</strong> ${bill.status || 'pending'}</p>
+            <div class="banner-right">
+              <div class="invoice-label">Tax Invoice</div>
+              <div class="invoice-number">#${bill.billNumber || 'N/A'}</div>
+              <div class="invoice-date">${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}</div>
             </div>
           </div>
-          
-          <div class="customer-info">
-            <p><strong>Guest Name:</strong> ${bill.guestName}</p>
-            ${bill.roomNumber ? `<p><strong>Room Number:</strong> ${bill.roomNumber}</p>` : ''}
-            ${bill.arrivalDate ? `<p><strong>Arrival:</strong> ${new Date(bill.arrivalDate).toLocaleDateString()}</p>` : ''}
-            ${bill.departureDate ? `<p><strong>Departure:</strong> ${new Date(bill.departureDate).toLocaleDateString()}</p>` : ''}
+
+          <!-- GOLD BAR -->
+          <div class="accent-bar"></div>
+
+          <!-- CONTENT -->
+          <div class="content">
+
+            <!-- INFO CARDS -->
+            <div class="info-row">
+              <div class="info-card">
+                <div class="info-card-label">Guest</div>
+                <div class="info-card-value">${bill.guestName}</div>
+                ${(bill.roomNo || bill.roomNumber) ? `<div class="info-card-sub">Room No: <strong>${bill.roomNo || bill.roomNumber}</strong></div>` : ''}
+              </div>
+
+              <div class="info-card">
+                <div class="info-card-label">Check-In / Check-Out</div>
+                <div class="info-card-value">${bill.arrivalDate ? new Date(bill.arrivalDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}</div>
+                ${bill.departureDate ? `<div class="info-card-sub">Check-Out: <strong>${new Date(bill.departureDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</strong></div>` : ''}
+                ${stayDays ? `<div class="stay-badge">${stayDays} Night${stayDays > 1 ? 's' : ''}</div>` : ''}
+              </div>
+
+              <div class="info-card">
+                <div class="info-card-label">Bill Details</div>
+                <div class="info-card-value">Invoice #${bill.billNumber || 'N/A'}</div>
+                <div class="info-card-sub">Date: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}</div>
+              </div>
+            </div>
+
+            <!-- CHARGES TABLE -->
+            <div>
+              <div class="section-title">Charge Breakdown</div>
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:65%;text-align:left">Description</th>
+                    <th>Amount (₹)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rows}
+                </tbody>
+              </table>
+            </div>
+
+            <!-- BALANCE DUE -->
+            <div class="balance-section">
+              <div class="balance-label">
+                Amount Payable
+                <span>Balance Due</span>
+              </div>
+              <div class="balance-amount">${finalTotal}</div>
+            </div>
+
           </div>
-          
-          <table class="bill-table">
-            <thead>
-              <tr>
-                <th>Description</th>
-                <th>Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Room Charges</td>
-                <td>₹${bill.totalAmount}</td>
-              </tr>
-            </tbody>
-          </table>
-          
-          <div class="total">
-            <p>Total Amount: ₹${bill.totalAmount}</p>
-          </div>
-          
+
+          <!-- FOOTER -->
           <div class="footer">
-            <p>Thank you for staying with us!</p>
+            <div class="footer-msg">🙏 Thank you for choosing ${hotel?.name || 'us'}. We look forward to welcoming you again!</div>
+            <div class="footer-brand">
+              <strong>${hotel?.name || ''}</strong>
+              ${hotel?.gstNumber ? `GST: ${hotel.gstNumber}` : ''}
+            </div>
           </div>
+
         </body>
       </html>
     `);
     printWindow.document.close();
+    // Directly trigger print dialog — no viewing, just print
+    printWindow.onload = () => printWindow.print();
     printWindow.print();
+  };
+
+  // ─── View bill in modern UI (new tab, no print) ───────────────────────────────
+  const viewBillModern = (bill) => {
+    const { rows: printRows, finalTotal: printFinalTotal } = buildBillTableHTML(bill);
+
+    const printReadyHTML = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title></title>
+          <style>
+            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+            * { box-sizing: border-box; margin: 0; padding: 0; }
+            @page { size: A4; margin: 0; }
+            body {
+              font-family: 'Inter', Arial, sans-serif;
+              background: #fff; color: #1a1a2e;
+              width: 210mm; min-height: 297mm;
+              margin: 0 auto; display: flex; flex-direction: column;
+            }
+            .banner { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%); color: #fff; padding: 36px 48px 30px; display: flex; justify-content: space-between; align-items: center; }
+            .banner-left { display: flex; align-items: center; gap: 18px; }
+            .logo-circle { width: 72px; height: 72px; border-radius: 50%; background: rgba(255,255,255,0.15); border: 2px solid rgba(255,255,255,0.3); display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
+            .logo-circle img { width: 100%; height: 100%; object-fit: cover; }
+            .logo-initials { font-size: 26px; font-weight: 700; color: #fff; }
+            .hotel-name { font-size: 26px; font-weight: 700; }
+            .hotel-sub { font-size: 12px; color: rgba(255,255,255,0.7); margin-top: 4px; line-height: 1.7; }
+            .banner-right { text-align: right; }
+            .invoice-label { font-size: 11px; font-weight: 600; letter-spacing: 3px; color: rgba(255,255,255,0.5); text-transform: uppercase; margin-bottom: 6px; }
+            .invoice-number { font-size: 32px; font-weight: 700; color: #e2b96f; }
+            .invoice-date { font-size: 12px; color: rgba(255,255,255,0.6); margin-top: 4px; }
+            .accent-bar { height: 5px; background: linear-gradient(90deg, #e2b96f, #f5d58e, #e2b96f); }
+            .content { padding: 36px 48px; flex: 1; display: flex; flex-direction: column; gap: 28px; }
+            .info-row { display: flex; gap: 16px; }
+            .info-card { flex: 1; background: #f8f9ff; border: 1px solid #e8eaf6; border-radius: 10px; padding: 18px 20px; }
+            .info-card-label { font-size: 10px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: #8892b0; margin-bottom: 10px; }
+            .info-card-value { font-size: 15px; font-weight: 600; color: #1a1a2e; line-height: 1.5; }
+            .info-card-sub { font-size: 12px; color: #6b7280; margin-top: 3px; }
+            .stay-badge { display: inline-block; background: #e2b96f; color: #1a1a2e; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; margin-top: 6px; }
+            .section-title { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #8892b0; margin-bottom: 12px; }
+            table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+            thead tr { background: linear-gradient(135deg, #1a1a2e, #0f3460); color: #fff; }
+            thead th { padding: 12px 16px; font-weight: 600; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; }
+            thead th:last-child { text-align: right; }
+            tbody tr { border-bottom: 1px solid #f0f0f8; }
+            tbody tr:nth-child(even) { background: #fafafa; }
+            tbody td { padding: 12px 16px; color: #374151; }
+            tbody td:last-child { text-align: right; font-weight: 500; }
+            tr.row-subtotal td { background: #f0f2ff; font-weight: 700; color: #1a1a2e; border-top: 2px solid #e8eaf6; }
+            tr.row-tax td { color: #4b5563; font-size: 13px; }
+            tr.row-total-tax td { background: #e8eaf6; font-weight: 700; color: #1a1a2e; }
+            tr.row-deduction td { color: #dc2626; font-style: italic; }
+            .balance-section { background: linear-gradient(135deg, #1a1a2e 0%, #0f3460 100%); border-radius: 12px; padding: 22px 28px; display: flex; justify-content: space-between; align-items: center; }
+            .balance-label { color: rgba(255,255,255,0.7); font-size: 13px; font-weight: 500; }
+            .balance-label span { display: block; color: #fff; font-size: 17px; font-weight: 700; margin-top: 2px; }
+            .balance-amount { font-size: 36px; font-weight: 800; color: #e2b96f; letter-spacing: -1px; }
+            .footer { background: #f8f9ff; border-top: 1px solid #e8eaf6; padding: 20px 48px; display: flex; justify-content: space-between; align-items: center; }
+            .footer-msg { font-size: 13px; font-style: italic; color: #6b7280; }
+            .footer-brand { font-size: 11px; color: #9ca3af; text-align: right; }
+            .footer-brand strong { display: block; color: #4b5563; }
+          </style>
+        </head>
+        <body>
+          <div class="banner">
+            <div class="banner-left">
+              <div class="logo-circle">
+                ${logoUrl ? `<img src="${logoUrl}" alt="logo"/>` : `<span class="logo-initials">${(hotel?.name || 'H').charAt(0).toUpperCase()}</span>`}
+              </div>
+              <div>
+                <div class="hotel-name">${hotel?.name || 'Hotel'}</div>
+                <div class="hotel-sub">
+                  ${hotel?.address || ''}
+                  ${hotel?.phone ? `<br/>📞 ${hotel.phone}${hotel?.secondaryPhone ? ' &nbsp;|&nbsp; ' + hotel.secondaryPhone : ''}` : ''}
+                  ${hotel?.gstNumber ? `<br/>GST: ${hotel.gstNumber}` : ''}
+                </div>
+              </div>
+            </div>
+            <div class="banner-right">
+              <div class="invoice-label">Tax Invoice</div>
+              <div class="invoice-number">#${bill.billNumber || 'N/A'}</div>
+              <div class="invoice-date">${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}</div>
+            </div>
+          </div>
+          <div class="accent-bar"></div>
+          <div class="content">
+            <div class="info-row">
+              <div class="info-card">
+                <div class="info-card-label">Guest</div>
+                <div class="info-card-value">${bill.guestName}</div>
+                ${(bill.roomNo || bill.roomNumber) ? `<div class="info-card-sub">Room No: <strong>${bill.roomNo || bill.roomNumber}</strong></div>` : ''}
+              </div>
+              <div class="info-card">
+                <div class="info-card-label">Check-In / Check-Out</div>
+                <div class="info-card-value">${bill.arrivalDate ? new Date(bill.arrivalDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}</div>
+                ${bill.departureDate ? `<div class="info-card-sub">Check-Out: <strong>${new Date(bill.departureDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</strong></div>` : ''}
+                ${stayDays ? `<div class="stay-badge">${stayDays} Night${stayDays > 1 ? 's' : ''}</div>` : ''}
+              </div>
+              <div class="info-card">
+                <div class="info-card-label">Bill Details</div>
+                <div class="info-card-value">Invoice #${bill.billNumber || 'N/A'}</div>
+                <div class="info-card-sub">Date: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}</div>
+              </div>
+            </div>
+            <div>
+              <div class="section-title">Charge Breakdown</div>
+              <table>
+                <thead><tr><th style="width:65%;text-align:left">Description</th><th>Amount (₹)</th></tr></thead>
+                <tbody>${printRows}</tbody>
+              </table>
+            </div>
+            <div class="balance-section">
+              <div class="balance-label">Amount Payable<span>Balance Due</span></div>
+              <div class="balance-amount">${printFinalTotal}</div>
+            </div>
+          </div>
+          <div class="footer">
+            <div class="footer-msg">🙏 Thank you for choosing ${hotel?.name || 'us'}. We look forward to welcoming you again!</div>
+            <div class="footer-brand"><strong>${hotel?.name || ''}</strong>${hotel?.gstNumber ? `GST: ${hotel.gstNumber}` : ''}</div>
+          </div>
+        </body>
+      </html>
+    `;
+
+    // Encode the print HTML safely - store in a data attribute to avoid JS string escaping issues
+    const b64Print = btoa(unescape(encodeURIComponent(printReadyHTML)));
+
+    const { rows, finalTotal } = buildBillTableHTML(bill);
+    const viewWindow = window.open('', '_blank');
+    viewWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Bill #${bill.billNumber || 'N/A'} — ${hotel?.name || 'Hotel'}</title>
+          <style>
+            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+            * { box-sizing: border-box; margin: 0; padding: 0; }
+            body {
+              font-family: 'Inter', Arial, sans-serif;
+              background: #f0f2f5;
+              color: #1a1a2e;
+              min-height: 100vh;
+              padding: 32px 16px;
+            }
+            .page {
+              width: 210mm; max-width: 100%; margin: 0 auto;
+              background: #fff;
+              border-radius: 16px;
+              box-shadow: 0 20px 60px rgba(0,0,0,0.12);
+              overflow: hidden;
+              display: flex; flex-direction: column;
+            }
+            /* ── BANNER ── */
+            .banner {
+              background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%);
+              color: #fff; padding: 36px 48px 30px;
+              display: flex; justify-content: space-between; align-items: center;
+            }
+            .banner-left { display: flex; align-items: center; gap: 18px; }
+            .logo-circle {
+              width: 72px; height: 72px; border-radius: 50%;
+              background: rgba(255,255,255,0.15);
+              border: 2px solid rgba(255,255,255,0.3);
+              display: flex; align-items: center; justify-content: center;
+              overflow: hidden; flex-shrink: 0;
+            }
+            .logo-circle img { width: 100%; height: 100%; object-fit: cover; }
+            .logo-initials { font-size: 26px; font-weight: 700; color: #fff; }
+            .hotel-name { font-size: 26px; font-weight: 700; }
+            .hotel-sub  { font-size: 12px; color: rgba(255,255,255,0.7); margin-top: 4px; line-height: 1.7; }
+            .banner-right { text-align: right; }
+            .invoice-label { font-size: 11px; font-weight: 600; letter-spacing: 3px; color: rgba(255,255,255,0.5); text-transform: uppercase; margin-bottom: 6px; }
+            .invoice-number { font-size: 32px; font-weight: 700; color: #e2b96f; }
+            .invoice-date   { font-size: 12px; color: rgba(255,255,255,0.6); margin-top: 4px; }
+            /* ── GOLD BAR ── */
+            .accent-bar { height: 5px; background: linear-gradient(90deg, #e2b96f, #f5d58e, #e2b96f); }
+            /* ── CONTENT ── */
+            .content { padding: 36px 48px; display: flex; flex-direction: column; gap: 28px; }
+            /* ── INFO CARDS ── */
+            .info-row { display: flex; gap: 16px; }
+            .info-card {
+              flex: 1; background: #f8f9ff; border: 1px solid #e8eaf6;
+              border-radius: 10px; padding: 18px 20px;
+            }
+            .info-card-label { font-size: 10px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: #8892b0; margin-bottom: 10px; }
+            .info-card-value { font-size: 15px; font-weight: 600; color: #1a1a2e; line-height: 1.5; }
+            .info-card-sub   { font-size: 12px; color: #6b7280; margin-top: 3px; }
+            .stay-badge {
+              display: inline-block; background: #e2b96f; color: #1a1a2e;
+              font-size: 11px; font-weight: 700; padding: 3px 10px;
+              border-radius: 20px; margin-top: 6px;
+            }
+            /* ── TABLE ── */
+            .section-title { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #8892b0; margin-bottom: 12px; }
+            table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+            thead tr { background: linear-gradient(135deg, #1a1a2e, #0f3460); color: #fff; }
+            thead th { padding: 12px 16px; font-weight: 600; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; }
+            thead th:last-child { text-align: right; }
+            tbody tr { border-bottom: 1px solid #f0f0f8; }
+            tbody tr:nth-child(even) { background: #fafafa; }
+            tbody td { padding: 12px 16px; color: #374151; }
+            tbody td:last-child { text-align: right; font-weight: 500; }
+            tr.row-subtotal td { background: #f0f2ff; font-weight: 700; color: #1a1a2e; border-top: 2px solid #e8eaf6; }
+            tr.row-tax td { color: #4b5563; font-size: 13px; }
+            tr.row-total-tax td { background: #e8eaf6; font-weight: 700; color: #1a1a2e; }
+            tr.row-deduction td { color: #dc2626; font-style: italic; }
+            /* ── BALANCE ── */
+            .balance-section {
+              background: linear-gradient(135deg, #1a1a2e 0%, #0f3460 100%);
+              border-radius: 12px; padding: 22px 28px;
+              display: flex; justify-content: space-between; align-items: center;
+            }
+            .balance-label { color: rgba(255,255,255,0.7); font-size: 13px; font-weight: 500; }
+            .balance-label span { display: block; color: #fff; font-size: 17px; font-weight: 700; margin-top: 2px; }
+            .balance-amount { font-size: 36px; font-weight: 800; color: #e2b96f; letter-spacing: -1px; }
+            /* ── FOOTER ── */
+            .footer {
+              background: #f8f9ff; border-top: 1px solid #e8eaf6;
+              padding: 20px 48px; display: flex; justify-content: space-between; align-items: center;
+            }
+            .footer-msg { font-size: 13px; font-style: italic; color: #6b7280; }
+            .footer-brand { font-size: 11px; color: #9ca3af; text-align: right; }
+            .footer-brand strong { display: block; color: #4b5563; }
+            /* ── PRINT BUTTON ── */
+            #print-frame { display: none; position: fixed; }
+            .print-btn-wrap { width: 210mm; max-width: 100%; margin: 20px auto 40px; }
+            .print-btn {
+              display: flex; align-items: center; justify-content: center; gap: 10px;
+              width: 100%; padding: 16px;
+              background: linear-gradient(135deg, #1a1a2e, #0f3460);
+              color: #e2b96f; border: none; border-radius: 12px;
+              font-size: 15px; font-weight: 600; cursor: pointer; letter-spacing: 1px;
+              box-shadow: 0 4px 15px rgba(15,52,96,0.3);
+            }
+            .print-btn:hover { opacity: 0.88; }
+            @media print { .print-btn-wrap { display: none !important; } body { background: #fff; padding: 0; } .page { border-radius: 0; box-shadow: none; } }
+          </style>
+          <script>
+            function triggerPrint() {
+              var iframe = document.getElementById('print-frame');
+              var b64 = iframe.getAttribute('data-src');
+              var html = decodeURIComponent(escape(atob(b64)));
+              var blob = new Blob([html], {type: 'text/html'});
+              iframe.onload = function() {
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+              };
+              iframe.src = URL.createObjectURL(blob);
+            }
+          </script>
+        </head>
+        <body>
+          <iframe id="print-frame" data-src="${b64Print}"></iframe>
+          <div class="page">
+            <div class="banner">
+              <div class="banner-left">
+                <div class="logo-circle">
+                  ${logoUrl
+        ? `<img src="${logoUrl}" alt="logo"/>`
+        : `<span class="logo-initials">${(hotel?.name || 'H').charAt(0).toUpperCase()}</span>`
+      }
+                </div>
+                <div>
+                  <div class="hotel-name">${hotel?.name || 'Hotel'}</div>
+                  <div class="hotel-sub">
+                    ${hotel?.address || ''}
+                    ${hotel?.phone ? `<br/>📞 ${hotel.phone}${hotel?.secondaryPhone ? ' &nbsp;|&nbsp; ' + hotel.secondaryPhone : ''}` : ''}
+                    ${hotel?.gstNumber ? `<br/>GST: ${hotel.gstNumber}` : ''}
+                  </div>
+                </div>
+              </div>
+              <div class="banner-right">
+                <div class="invoice-label">Tax Invoice</div>
+                <div class="invoice-number">#${bill.billNumber || 'N/A'}</div>
+                <div class="invoice-date">${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}</div>
+              </div>
+            </div>
+            <div class="accent-bar"></div>
+            <div class="content">
+              <div class="info-row">
+                <div class="info-card">
+                  <div class="info-card-label">Guest</div>
+                  <div class="info-card-value">${bill.guestName}</div>
+                  ${(bill.roomNo || bill.roomNumber) ? `<div class="info-card-sub">Room No: <strong>${bill.roomNo || bill.roomNumber}</strong></div>` : ''}
+                </div>
+                <div class="info-card">
+                  <div class="info-card-label">Check-In / Check-Out</div>
+                  <div class="info-card-value">${bill.arrivalDate ? new Date(bill.arrivalDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}</div>
+                  ${bill.departureDate ? `<div class="info-card-sub">Check-Out: <strong>${new Date(bill.departureDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</strong></div>` : ''}
+                  ${stayDays ? `<div class="stay-badge">${stayDays} Night${stayDays > 1 ? 's' : ''}</div>` : ''}
+                </div>
+                <div class="info-card">
+                  <div class="info-card-label">Bill Details</div>
+                  <div class="info-card-value">Invoice #${bill.billNumber || 'N/A'}</div>
+                  <div class="info-card-sub">Date: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}</div>
+                </div>
+              </div>
+              <div>
+                <div class="section-title">Charge Breakdown</div>
+                <table>
+                  <thead>
+                    <tr>
+                      <th style="width:65%;text-align:left">Description</th>
+                      <th>Amount (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody>${rows}</tbody>
+                </table>
+              </div>
+              <div class="balance-section">
+                <div class="balance-label">
+                  Amount Payable
+                  <span>Balance Due</span>
+                </div>
+                <div class="balance-amount">${finalTotal}</div>
+              </div>
+            </div>
+            <div class="footer">
+              <div class="footer-msg">🙏 Thank you for choosing ${hotel?.name || 'us'}. We look forward to welcoming you again!</div>
+              <div class="footer-brand">
+                <strong>${hotel?.name || ''}</strong>
+                ${hotel?.gstNumber ? `GST: ${hotel.gstNumber}` : ''}
+              </div>
+            </div>
+          </div>
+          <div class="print-btn-wrap">
+            <button class="print-btn" onclick="triggerPrint()">
+              🖨️ &nbsp; Print this Bill
+            </button>
+          </div>
+        </body>
+      </html>
+    `);
+    viewWindow.document.close();
+  };
+
+  const openEditBill = (bill) => {
+    setEditingBill({ ...bill });
+    setIsEditModalOpen(true);
+  };
+
+  const saveEditBill = async () => {
+    if (!editingBill.guestName || !editingBill.roomRent) {
+      alert("Please fill in all required fields");
+      return;
+    }
+    const calculated = calculateTotalAmount(editingBill);
+    const billToUpdate = {
+      ...editingBill,
+      roomRent: parseFloat(editingBill.roomRent) || 0,
+      extraCharges: parseFloat(editingBill.extraCharges) || 0,
+      miscellaneous: parseFloat(editingBill.miscellaneous) || 0,
+      cgst: parseFloat(editingBill.cgst) || 2.5,
+      sgst: parseFloat(editingBill.sgst) || 2.5,
+      discount: parseFloat(editingBill.discount) || 0,
+      advance: parseFloat(editingBill.advance) || 0,
+      totalAmount: parseFloat(calculated.finalTotal)
+    };
+    await api.put(`/bills/${editingBill._id}`, billToUpdate);
+    setIsEditModalOpen(false);
+    setEditingBill(null);
+    fetchBills(currentPage);
   };
 
   const closeModal = () => {
@@ -263,6 +865,311 @@ const HotelDashboard = () => {
     fetchHotelDetails();
     fetchBills(1);
   }, []);
+
+  // ─── Reusable Bill Breakdown Table (JSX) ─────────────────────────────────────
+  const BillBreakdownTable = ({ bill }) => {
+    const roomRent = parseFloat(bill.roomRent) || 0;
+    const extraCharges = parseFloat(bill.extraCharges) || 0;
+    const miscellaneous = parseFloat(bill.miscellaneous) || 0;
+    const cgst = parseFloat(bill.cgst) || 0;
+    const sgst = parseFloat(bill.sgst) || 0;
+    const discount = parseFloat(bill.discount) || 0;
+    const advance = parseFloat(bill.advance) || 0;
+
+    const subtotal = roomRent + extraCharges + miscellaneous;
+    const cgstAmount = subtotal * (cgst / 100);
+    const sgstAmount = subtotal * (sgst / 100);
+    const totalWithTax = subtotal + cgstAmount + sgstAmount;
+    const finalTotal = totalWithTax - discount - advance;
+
+    const fmt = (n) => `₹${n.toFixed(2)}`;
+
+    return (
+      <table className="w-full border-collapse mb-4 text-sm">
+        <thead>
+          <tr className="border-b">
+            <th className="text-left py-2">Description</th>
+            <th className="text-right py-2">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {/* Room Rent */}
+          <tr className="border-b">
+            <td className="py-2">Room Charges</td>
+            <td className="text-right">{fmt(roomRent)}</td>
+          </tr>
+
+          {/* Extra Charges */}
+          {extraCharges > 0 && (
+            <tr className="border-b">
+              <td className="py-2">Extra Charges</td>
+              <td className="text-right">{fmt(extraCharges)}</td>
+            </tr>
+          )}
+
+          {/* Miscellaneous */}
+          {miscellaneous > 0 && (
+            <tr className="border-b">
+              <td className="py-2">Miscellaneous</td>
+              <td className="text-right">{fmt(miscellaneous)}</td>
+            </tr>
+          )}
+
+          {/* Subtotal */}
+          <tr className="border-b bg-gray-50">
+            <td className="py-2 font-semibold">Subtotal</td>
+            <td className="text-right font-semibold">{fmt(subtotal)}</td>
+          </tr>
+
+          {/* CGST */}
+          <tr className="border-b">
+            <td className="py-2">CGST ({cgst}%)</td>
+            <td className="text-right">{fmt(cgstAmount)}</td>
+          </tr>
+
+          {/* SGST */}
+          <tr className="border-b">
+            <td className="py-2">SGST ({sgst}%)</td>
+            <td className="text-right">{fmt(sgstAmount)}</td>
+          </tr>
+
+          {/* Total with Tax */}
+          <tr className="border-b bg-gray-50">
+            <td className="py-2 font-semibold">Total (with Tax)</td>
+            <td className="text-right font-semibold">{fmt(totalWithTax)}</td>
+          </tr>
+
+          {/* Discount */}
+          {discount > 0 && (
+            <tr className="border-b">
+              <td className="py-2 text-red-600">Discount</td>
+              <td className="text-right text-red-600">-{fmt(discount)}</td>
+            </tr>
+          )}
+
+          {/* Advance */}
+          {advance > 0 && (
+            <tr className="border-b">
+              <td className="py-2 text-red-600">Advance Paid</td>
+              <td className="text-right text-red-600">-{fmt(advance)}</td>
+            </tr>
+          )}
+        </tbody>
+
+        {/* Final Total */}
+        <tfoot>
+          <tr className="border-t-2 border-gray-800">
+            <td className="py-3 text-lg font-bold">Balance Due</td>
+            <td className="text-right text-xl font-bold text-green-600">{fmt(finalTotal)}</td>
+          </tr>
+        </tfoot>
+      </table>
+    );
+  };
+
+  // ─── Modern Bill Preview (JSX inline — mirrors print/view design) ────────────
+  const ModernBillPreview = ({ bill, hotel, billNumber }) => {
+    const roomRent = parseFloat(bill.roomRent) || 0;
+    const extraCharges = parseFloat(bill.extraCharges) || 0;
+    const miscellaneous = parseFloat(bill.miscellaneous) || 0;
+    const cgst = parseFloat(bill.cgst) || 0;
+    const sgst = parseFloat(bill.sgst) || 0;
+    const discount = parseFloat(bill.discount) || 0;
+    const advance = parseFloat(bill.advance) || 0;
+    const subtotal = roomRent + extraCharges + miscellaneous;
+    const cgstAmount = subtotal * (cgst / 100);
+    const sgstAmount = subtotal * (sgst / 100);
+    const totalWithTax = subtotal + cgstAmount + sgstAmount;
+    const finalTotal = totalWithTax - discount - advance;
+    const fmt = (n) => `₹${n.toFixed(2)}`;
+    const logoUrl = hotel?.logoUrl || hotel?.logo || null;
+
+    const stayDays = (bill.arrivalDate && bill.departureDate)
+      ? Math.max(1, Math.round((new Date(bill.departureDate) - new Date(bill.arrivalDate)) / (1000 * 60 * 60 * 24)))
+      : null;
+
+    const todayStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
+
+    return (
+      <div style={{ padding: '16px' }}>
+        <div style={{
+          background: '#fff', borderRadius: '14px',
+          boxShadow: '0 8px 32px rgba(0,0,0,0.10)', overflow: 'hidden',
+          fontFamily: 'Inter, Arial, sans-serif', fontSize: '13px', color: '#1a1a2e'
+        }}>
+
+          {/* ── BANNER ── */}
+          <div style={{
+            background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%)',
+            color: '#fff', padding: '22px 28px',
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+              {/* Logo */}
+              <div style={{
+                width: '52px', height: '52px', borderRadius: '50%',
+                background: 'rgba(255,255,255,0.15)', border: '2px solid rgba(255,255,255,0.3)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                overflow: 'hidden', flexShrink: 0
+              }}>
+                {logoUrl
+                  ? <img src={logoUrl} alt="logo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  : <span style={{ fontSize: '20px', fontWeight: 700, color: '#fff' }}>
+                    {(hotel?.name || 'H').charAt(0).toUpperCase()}
+                  </span>
+                }
+              </div>
+              <div>
+                <div style={{ fontSize: '18px', fontWeight: 700 }}>{hotel?.name || 'Hotel Name'}</div>
+                <div style={{ fontSize: '11px', color: 'rgba(255,255,255,0.7)', marginTop: '3px', lineHeight: 1.6 }}>
+                  {hotel?.address && <div>{hotel.address}</div>}
+                  {hotel?.phone && <div>📞 {hotel.phone}{hotel?.secondaryPhone ? ` | ${hotel.secondaryPhone}` : ''}</div>}
+                  {hotel?.gstNumber && <div>GST: {hotel.gstNumber}</div>}
+                </div>
+              </div>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '2px', color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase', marginBottom: '4px' }}>Tax Invoice</div>
+              <div style={{ fontSize: '24px', fontWeight: 700, color: '#e2b96f' }}>#{billNumber || bill.billNumber || 'NEW'}</div>
+              <div style={{ fontSize: '11px', color: 'rgba(255,255,255,0.6)', marginTop: '3px' }}>{todayStr}</div>
+            </div>
+          </div>
+
+          {/* ── GOLD BAR ── */}
+          <div style={{ height: '4px', background: 'linear-gradient(90deg, #e2b96f, #f5d58e, #e2b96f)' }} />
+
+          {/* ── CONTENT ── */}
+          <div style={{ padding: '20px 28px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+
+            {/* Info Cards */}
+            <div style={{ display: 'flex', gap: '10px' }}>
+              {/* Guest Card */}
+              <div style={{ flex: 1, background: '#f8f9ff', border: '1px solid #e8eaf6', borderRadius: '8px', padding: '12px 14px' }}>
+                <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '2px', textTransform: 'uppercase', color: '#8892b0', marginBottom: '6px' }}>Guest</div>
+                <div style={{ fontSize: '13px', fontWeight: 600 }}>{bill.guestName || <span style={{ color: '#aaa' }}>Guest Name</span>}</div>
+                {bill.companyName && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>Company: <strong>{bill.companyName}</strong></div>}
+                {bill.roomNo && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>Room: <strong>{bill.roomNo}</strong></div>}
+              </div>
+
+              {/* Stay Card */}
+              <div style={{ flex: 1, background: '#f8f9ff', border: '1px solid #e8eaf6', borderRadius: '8px', padding: '12px 14px' }}>
+                <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '2px', textTransform: 'uppercase', color: '#8892b0', marginBottom: '6px' }}>Check-In / Check-Out</div>
+                <div style={{ fontSize: '13px', fontWeight: 600 }}>
+                  {bill.arrivalDate ? new Date(bill.arrivalDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
+                </div>
+                {bill.departureDate && (
+                  <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>
+                    Check-Out: <strong>{new Date(bill.departureDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</strong>
+                  </div>
+                )}
+                {stayDays && (
+                  <div style={{ display: 'inline-block', background: '#e2b96f', color: '#1a1a2e', fontSize: '10px', fontWeight: 700, padding: '2px 8px', borderRadius: '20px', marginTop: '5px' }}>
+                    {stayDays} Night{stayDays > 1 ? 's' : ''}
+                  </div>
+                )}
+              </div>
+
+              {/* Bill Card */}
+              <div style={{ flex: 1, background: '#f8f9ff', border: '1px solid #e8eaf6', borderRadius: '8px', padding: '12px 14px' }}>
+                <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '2px', textTransform: 'uppercase', color: '#8892b0', marginBottom: '6px' }}>Bill Details</div>
+                <div style={{ fontSize: '13px', fontWeight: 600 }}>Invoice #{billNumber || bill.billNumber || 'NEW'}</div>
+                <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>Date: {todayStr}</div>
+              </div>
+            </div>
+
+            {/* Charges Table */}
+            <div>
+              <div style={{ fontSize: '9px', fontWeight: 700, letterSpacing: '2px', textTransform: 'uppercase', color: '#8892b0', marginBottom: '8px' }}>Charge Breakdown</div>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                <thead>
+                  <tr style={{ background: 'linear-gradient(135deg, #1a1a2e, #0f3460)', color: '#fff' }}>
+                    <th style={{ padding: '9px 12px', textAlign: 'left', fontSize: '10px', letterSpacing: '1px', textTransform: 'uppercase', fontWeight: 600, width: '65%' }}>Description</th>
+                    <th style={{ padding: '9px 12px', textAlign: 'right', fontSize: '10px', letterSpacing: '1px', textTransform: 'uppercase', fontWeight: 600 }}>Amount (₹)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr style={{ borderBottom: '1px solid #f0f0f8' }}>
+                    <td style={{ padding: '9px 12px', color: '#374151' }}>Room Charges</td>
+                    <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 500 }}>{fmt(roomRent)}</td>
+                  </tr>
+                  {extraCharges > 0 && (
+                    <tr style={{ borderBottom: '1px solid #f0f0f8', background: '#fafafa' }}>
+                      <td style={{ padding: '9px 12px', color: '#374151' }}>Extra Charges</td>
+                      <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 500 }}>{fmt(extraCharges)}</td>
+                    </tr>
+                  )}
+                  {miscellaneous > 0 && (
+                    <tr style={{ borderBottom: '1px solid #f0f0f8' }}>
+                      <td style={{ padding: '9px 12px', color: '#374151' }}>Miscellaneous</td>
+                      <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 500 }}>{fmt(miscellaneous)}</td>
+                    </tr>
+                  )}
+                  <tr style={{ borderBottom: '1px solid #e8eaf6', background: '#f0f2ff' }}>
+                    <td style={{ padding: '9px 12px', fontWeight: 700, color: '#1a1a2e', borderTop: '2px solid #e8eaf6' }}>Subtotal</td>
+                    <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 700, color: '#1a1a2e', borderTop: '2px solid #e8eaf6' }}>{fmt(subtotal)}</td>
+                  </tr>
+                  <tr style={{ borderBottom: '1px solid #f0f0f8' }}>
+                    <td style={{ padding: '9px 12px', color: '#4b5563' }}>CGST ({cgst}%)</td>
+                    <td style={{ padding: '9px 12px', textAlign: 'right', color: '#4b5563' }}>{fmt(cgstAmount)}</td>
+                  </tr>
+                  <tr style={{ borderBottom: '1px solid #f0f0f8', background: '#fafafa' }}>
+                    <td style={{ padding: '9px 12px', color: '#4b5563' }}>SGST ({sgst}%)</td>
+                    <td style={{ padding: '9px 12px', textAlign: 'right', color: '#4b5563' }}>{fmt(sgstAmount)}</td>
+                  </tr>
+                  <tr style={{ background: '#e8eaf6' }}>
+                    <td style={{ padding: '9px 12px', fontWeight: 700, color: '#1a1a2e' }}>Total (with Tax)</td>
+                    <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 700, color: '#1a1a2e' }}>{fmt(totalWithTax)}</td>
+                  </tr>
+                  {discount > 0 && (
+                    <tr style={{ borderBottom: '1px solid #f0f0f8' }}>
+                      <td style={{ padding: '9px 12px', color: '#dc2626', fontStyle: 'italic' }}>Discount</td>
+                      <td style={{ padding: '9px 12px', textAlign: 'right', color: '#dc2626', fontStyle: 'italic' }}>-{fmt(discount)}</td>
+                    </tr>
+                  )}
+                  {advance > 0 && (
+                    <tr style={{ borderBottom: '1px solid #f0f0f8', background: '#fafafa' }}>
+                      <td style={{ padding: '9px 12px', color: '#dc2626', fontStyle: 'italic' }}>Advance Paid</td>
+                      <td style={{ padding: '9px 12px', textAlign: 'right', color: '#dc2626', fontStyle: 'italic' }}>-{fmt(advance)}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Balance Due */}
+            <div style={{
+              background: 'linear-gradient(135deg, #1a1a2e 0%, #0f3460 100%)',
+              borderRadius: '10px', padding: '16px 20px',
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+            }}>
+              <div>
+                <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: '11px' }}>Amount Payable</div>
+                <div style={{ color: '#fff', fontSize: '14px', fontWeight: 700, marginTop: '2px' }}>Balance Due</div>
+              </div>
+              <div style={{ fontSize: '28px', fontWeight: 800, color: '#e2b96f', letterSpacing: '-0.5px' }}>{fmt(finalTotal)}</div>
+            </div>
+
+          </div>
+
+          {/* ── FOOTER ── */}
+          <div style={{
+            background: '#f8f9ff', borderTop: '1px solid #e8eaf6',
+            padding: '14px 28px', display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+          }}>
+            <div style={{ fontSize: '12px', fontStyle: 'italic', color: '#6b7280' }}>
+              🙏 Thank you for choosing {hotel?.name || 'us'}!
+            </div>
+            {hotel?.gstNumber && (
+              <div style={{ fontSize: '10px', color: '#9ca3af', textAlign: 'right' }}>
+                GST: {hotel.gstNumber}
+              </div>
+            )}
+          </div>
+
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -292,7 +1199,7 @@ const HotelDashboard = () => {
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Stats Cards - Only 2 cards */}
+        {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
           <div className="bg-white rounded-lg shadow-md p-6">
             <div className="flex items-center">
@@ -307,7 +1214,7 @@ const HotelDashboard = () => {
               </div>
             </div>
           </div>
-          
+
           <div className="bg-white rounded-lg shadow-md p-6">
             <div className="flex items-center">
               <div className="bg-green-100 rounded-lg p-3 mr-4">
@@ -318,14 +1225,14 @@ const HotelDashboard = () => {
               <div>
                 <p className="text-sm text-gray-500">Total Revenue</p>
                 <p className="text-2xl font-bold text-gray-900">
-                  ₹{(bills || []).reduce((sum, bill) => sum + (parseFloat(bill.totalAmount) || 0), 0).toFixed(2)}
+                  ₹{(bills || []).reduce((sum, bill) => sum + (parseFloat(bill.totalAmount + bill.advance) || 0), 0).toFixed(2)}
                 </p>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Bills List Section - Full Width */}
+        {/* Bills List Section */}
         <div className="bg-white rounded-lg shadow-md">
           <div className="px-6 py-4 border-b border-gray-200">
             <div className="flex items-center justify-between">
@@ -338,20 +1245,50 @@ const HotelDashboard = () => {
                   Page {currentPage} of {totalPages} ({totalBills} total bills)
                 </span>
               </h2>
-              
-              <button
-                onClick={() => setShowCreateForm(!showCreateForm)}
-                className="bg-green-600 text-white px-4 py-2 rounded-md hover:bg-green-700 transition-colors duration-200 font-medium flex items-center"
-                style={{ backgroundColor: '#16a34a', color: 'white' }}
-              >
-                <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                </svg>
-                {showCreateForm ? 'Hide Form' : 'Create Bill'}
-              </button>
+
+              <div className="flex items-center gap-4">
+                <div className="flex items-center">
+                  <label htmlFor="arrivalDateFilter" className="mr-2 text-sm font-medium text-gray-700">Filter by Arrival Date:</label>
+                  <input
+                    id="arrivalDateFilter"
+                    type="date"
+                    value={arrivalDateFilter}
+                    onChange={(e) => {
+                      setArrivalDateFilter(e.target.value);
+                      fetchBills(1, e.target.value);
+                    }}
+                    className="border border-gray-300 rounded-md px-3 py-1.5 text-sm focus:ring-blue-500 focus:border-blue-500 outline-none"
+                  />
+                  {arrivalDateFilter && (
+                    <button
+                      onClick={() => {
+                        setArrivalDateFilter("");
+                        fetchBills(1, "");
+                      }}
+                      className="ml-2 text-gray-400 hover:text-red-500 transition-colors"
+                      title="Clear Filter"
+                    >
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  onClick={() => setShowCreateForm(!showCreateForm)}
+                  className="bg-green-600 text-white px-4 py-2 rounded-md hover:bg-green-700 transition-colors duration-200 font-medium flex items-center"
+                  style={{ backgroundColor: '#16a34a', color: 'white' }}
+                >
+                  <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                  </svg>
+                  {showCreateForm ? 'Hide Form' : 'Create Bill'}
+                </button>
+              </div>
             </div>
           </div>
-          
+
           <div className="p-6">
             {bills.length === 0 ? (
               <div className="text-center py-12">
@@ -370,52 +1307,64 @@ const HotelDashboard = () => {
                         <div className="flex-1">
                           <div className="flex items-center justify-between">
                             <h3 className="text-lg font-medium text-gray-900">Bill #{bill.billNumber || 'N/A'}</h3>
-                            <span className={`px-2 py-1 text-xs rounded-full ${
-                              bill.status === 'paid' 
-                                ? 'bg-green-100 text-green-800' 
-                                : 'bg-yellow-100 text-yellow-800'
-                            }`}>
-                              {bill.status || 'pending'}
-                            </span>
                           </div>
-                          
+
                           <div className="mt-2 space-y-1">
                             <p className="text-sm text-gray-600">
                               <span className="font-medium">Guest:</span> {bill.guestName}
                             </p>
-                            {bill.roomNumber && (
+                            {bill?.roomNumber && (
                               <p className="text-sm text-gray-600">
                                 <span className="font-medium">Room:</span> {bill.roomNumber}
                               </p>
                             )}
                             <p className="text-lg font-bold text-green-600">
-                              ₹{bill.totalAmount}
+                              ₹{bill?.totalAmount + bill?.advance}
                             </p>
                             {bill.arrivalDate && (
                               <p className="text-sm text-gray-500">
-                                <span className="font-medium">Arrival:</span> {new Date(bill.arrivalDate).toLocaleDateString()}
+                                <span className="font-medium">Arrival:</span> {new Date(bill.arrivalDate).toLocaleDateString('en-GB')}
                               </p>
                             )}
                           </div>
                         </div>
-                        
+
                         <div className="flex gap-2 ml-4">
                           <button
                             onClick={() => previewBill(bill)}
-                            className="bg-purple-600 text-white py-1 px-3 rounded text-sm hover:bg-purple-700 transition-colors duration-200"
+                            className="bg-purple-600 text-white py-1 px-3 rounded text-sm hover:bg-purple-700 transition-colors duration-200 flex items-center gap-1"
                           >
-                            Preview
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                            </svg>
+                            Print
                           </button>
-                          <button
-                            onClick={() => viewBillDetails(bill)}
-                            className="bg-blue-600 text-white py-1 px-3 rounded text-sm hover:bg-blue-700 transition-colors duration-200"
+                          {/* <button
+                            onClick={() => viewBillModern(bill)}
+                            className="bg-blue-600 text-white py-1 px-3 rounded text-sm hover:bg-blue-700 transition-colors duration-200 flex items-center gap-1"
                           >
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                            </svg>
                             View
+                          </button> */}
+                          <button
+                            onClick={() => openEditBill(bill)}
+                            className="bg-amber-500 text-white py-1 px-3 rounded text-sm hover:bg-amber-600 transition-colors duration-200 flex items-center gap-1"
+                          >
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                            </svg>
+                            Edit
                           </button>
                           <button
                             onClick={() => deleteBill(bill._id)}
-                            className="bg-red-600 text-white py-1 px-3 rounded text-sm hover:bg-red-700 transition-colors duration-200"
+                            className="bg-red-600 text-white py-1 px-3 rounded text-sm hover:bg-red-700 transition-colors duration-200 flex items-center gap-1"
                           >
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
                             Delete
                           </button>
                         </div>
@@ -435,21 +1384,20 @@ const HotelDashboard = () => {
                       >
                         Previous
                       </button>
-                      
+
                       {[...Array(totalPages)].map((_, index) => (
                         <button
                           key={index + 1}
                           onClick={() => handlePageChange(index + 1)}
-                          className={`px-3 py-1 rounded border text-sm ${
-                            currentPage === index + 1
-                              ? 'bg-blue-600 text-white border-blue-600'
-                              : 'border-gray-300 hover:bg-gray-50'
-                          }`}
+                          className={`px-3 py-1 rounded border text-sm ${currentPage === index + 1
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'border-gray-300 hover:bg-gray-50'
+                            }`}
                         >
                           {index + 1}
                         </button>
                       ))}
-                      
+
                       <button
                         onClick={() => handlePageChange(currentPage + 1)}
                         disabled={currentPage === totalPages}
@@ -469,7 +1417,6 @@ const HotelDashboard = () => {
         {showCreateForm && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-40">
             <div className="bg-white rounded-lg w-full max-w-6xl max-h-[90vh] overflow-y-auto">
-              {/* Header with Close Button on Top Right */}
               <div className="sticky top-0 bg-white border-b border-gray-200 p-6 z-10">
                 <div className="flex items-center justify-between">
                   <h2 className="text-xl font-semibold text-gray-900">Generate New Bill</h2>
@@ -483,7 +1430,7 @@ const HotelDashboard = () => {
                   </button>
                 </div>
               </div>
-              
+
               <div className="flex flex-row">
                 {/* Left Side - Form */}
                 <div className="flex-1 p-6 border-r border-gray-200 min-w-0">
@@ -501,6 +1448,17 @@ const HotelDashboard = () => {
                     </div>
                     
                     <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Company/Organization Name (Optional)</label>
+                      <input
+                        type="text"
+                        placeholder="Enter company/organization name"
+                        value={newBill.companyName}
+                        onChange={(e) => setNewBill({ ...newBill, companyName: e.target.value })}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                      />
+                    </div>
+
+                    <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Room Number</label>
                       <input
                         type="text"
@@ -510,7 +1468,7 @@ const HotelDashboard = () => {
                         className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
                       />
                     </div>
-                    
+
                     <div className="grid grid-cols-2 gap-4">
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Arrival Date</label>
@@ -521,7 +1479,7 @@ const HotelDashboard = () => {
                           className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
                         />
                       </div>
-                      
+
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Departure Date</label>
                         <input
@@ -532,7 +1490,7 @@ const HotelDashboard = () => {
                         />
                       </div>
                     </div>
-                    
+
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Room Rent *</label>
                       <input
@@ -543,7 +1501,7 @@ const HotelDashboard = () => {
                         className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
                       />
                     </div>
-                    
+
                     <div className="grid grid-cols-2 gap-4">
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Extra Charges (Optional)</label>
@@ -555,7 +1513,7 @@ const HotelDashboard = () => {
                           className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
                         />
                       </div>
-                      
+
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Miscellaneous (Optional)</label>
                         <input
@@ -567,7 +1525,7 @@ const HotelDashboard = () => {
                         />
                       </div>
                     </div>
-                    
+
                     <div className="grid grid-cols-2 gap-4">
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">CGST (%)</label>
@@ -582,7 +1540,7 @@ const HotelDashboard = () => {
                           <option value={9}>9%</option>
                         </select>
                       </div>
-                      
+
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">SGST (%)</label>
                         <select
@@ -597,7 +1555,7 @@ const HotelDashboard = () => {
                         </select>
                       </div>
                     </div>
-                    
+
                     <div className="grid grid-cols-2 gap-4">
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Discount (Optional)</label>
@@ -609,7 +1567,7 @@ const HotelDashboard = () => {
                           className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
                         />
                       </div>
-                      
+
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Advance (Optional)</label>
                         <input
@@ -621,7 +1579,7 @@ const HotelDashboard = () => {
                         />
                       </div>
                     </div>
-                    
+
                     <button
                       onClick={createBill}
                       className="w-full bg-green-600 text-white py-2 px-4 rounded-md hover:bg-green-700 transition-colors duration-200 font-medium"
@@ -631,113 +1589,10 @@ const HotelDashboard = () => {
                     </button>
                   </div>
                 </div>
-                
-                {/* Right Side - Bill Preview */}
-                <div className="flex-1 p-6 bg-gray-50">
-                  <h3 className="text-lg font-medium text-gray-900 mb-4">Bill Preview</h3>
-                  <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-                    {/* Hotel Header */}
-                    <div className="text-center border-b-2 border-gray-800 pb-4 mb-4">
-                      <h1 className="text-2xl font-bold text-gray-900">{hotel?.name || 'Hotel Name'}</h1>
-                      <p className="text-sm text-gray-600 mt-1">{hotel?.address || 'Hotel Address'}</p>
-                      <p className="text-sm text-gray-600">Phone: {hotel?.phone || 'N/A'}</p>
-                      {hotel?.gstNumber && <p className="text-sm text-gray-600">GST: {hotel.gstNumber}</p>}
-                    </div>
-                    
-                    {/* Bill Info */}
-                    <div className="flex justify-between mb-4">
-                      <div>
-                        <p className="text-sm text-gray-600">Bill Number:</p>
-                        <p className="font-medium">#AUTO</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-sm text-gray-600">Date:</p>
-                        <p className="font-medium">{formatDate(new Date())}</p>
-                      </div>
-                    </div>
-                    
-                    {/* Customer Info */}
-                    <div className="mb-4">
-                      <p className="text-sm text-gray-600">Guest Details:</p>
-                      <p className="font-medium">{newBill.guestName || 'Guest Name'}</p>
-                      <p className="text-sm">Room: {newBill.roomNo || 'N/A'}</p>
-                      {newBill.arrivalDate && <p className="text-sm">Arrival: {formatDate(newBill.arrivalDate)}</p>}
-                      {newBill.departureDate && <p className="text-sm">Departure: {formatDate(newBill.departureDate)}</p>}
-                    </div>
-                    
-                    {/* Bill Items Table */}
-                    <table className="w-full border-collapse mb-4">
-                      <thead>
-                        <tr className="border-b">
-                          <th className="text-left py-2">Description</th>
-                          <th className="text-right py-2">Amount</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {newBill.roomRent && (
-                          <tr className="border-b">
-                            <td className="py-2">Room Charges</td>
-                            <td className="text-right">₹{parseFloat(newBill.roomRent).toFixed(2)}</td>
-                          </tr>
-                        )}
-                        {newBill.extraCharges && parseFloat(newBill.extraCharges) > 0 && (
-                          <tr className="border-b">
-                            <td className="py-2">Extra Charges</td>
-                            <td className="text-right">₹{parseFloat(newBill.extraCharges).toFixed(2)}</td>
-                          </tr>
-                        )}
-                        {newBill.miscellaneous && parseFloat(newBill.miscellaneous) > 0 && (
-                          <tr className="border-b">
-                            <td className="py-2">Miscellaneous</td>
-                            <td className="text-right">₹{parseFloat(newBill.miscellaneous).toFixed(2)}</td>
-                          </tr>
-                        )}
-                        {(newBill.roomRent || newBill.extraCharges || newBill.miscellaneous) && (
-                          <>
-                            <tr className="border-b">
-                              <td className="py-2">Subtotal</td>
-                              <td className="text-right">₹{calculateTotalAmount(newBill).subtotal}</td>
-                            </tr>
-                            <tr className="border-b">
-                              <td className="py-2">CGST ({newBill.cgst}%)</td>
-                              <td className="text-right">₹{calculateTotalAmount(newBill).cgstAmount}</td>
-                            </tr>
-                            <tr className="border-b">
-                              <td className="py-2">SGST ({newBill.sgst}%)</td>
-                              <td className="text-right">₹{calculateTotalAmount(newBill).sgstAmount}</td>
-                            </tr>
-                            {newBill.discount && parseFloat(newBill.discount) > 0 && (
-                              <tr className="border-b">
-                                <td className="py-2">Discount</td>
-                                <td className="text-right text-red-600">-₹{parseFloat(newBill.discount).toFixed(2)}</td>
-                              </tr>
-                            )}
-                            {newBill.advance && parseFloat(newBill.advance) > 0 && (
-                              <tr className="border-b">
-                                <td className="py-2">Advance</td>
-                                <td className="text-right text-red-600">-₹{parseFloat(newBill.advance).toFixed(2)}</td>
-                              </tr>
-                            )}
-                          </>
-                        )}
-                      </tbody>
-                    </table>
-                    
-                    {/* Total */}
-                    <div className="border-t-2 border-gray-800 pt-2">
-                      <div className="flex justify-between items-center">
-                        <span className="text-lg font-bold">Total Amount:</span>
-                        <span className="text-xl font-bold text-green-600">
-                          ₹{(newBill.roomRent || newBill.extraCharges || newBill.miscellaneous) ? calculateTotalAmount(newBill).finalTotal : '0.00'}
-                        </span>
-                      </div>
-                    </div>
-                    
-                    {/* Footer */}
-                    <div className="text-center mt-6 pt-4 border-t">
-                      <p className="text-sm text-gray-600 italic">Thank you for staying with us!</p>
-                    </div>
-                  </div>
+
+                {/* Right Side - Modern Bill Preview */}
+                <div className="flex-1 bg-[#f0f2f5] overflow-y-auto">
+                  <ModernBillPreview bill={newBill} hotel={hotel} billNumber={Number(hotel?.billNumber || 0) + 1} />
                 </div>
               </div>
             </div>
@@ -749,7 +1604,6 @@ const HotelDashboard = () => {
       {isModalOpen && selectedBill && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-lg w-full max-w-6xl max-h-[90vh] overflow-y-auto">
-            {/* Header with Close Button on Top Right */}
             <div className="sticky top-0 bg-white border-b border-gray-200 p-6 z-10">
               <div className="flex items-center justify-between">
                 <h2 className="text-xl font-semibold text-gray-900">Bill Details</h2>
@@ -763,7 +1617,7 @@ const HotelDashboard = () => {
                 </button>
               </div>
             </div>
-            
+
             <div className="flex flex-row">
               {/* Left Side - Bill Details */}
               <div className="flex-1 p-6 border-r border-gray-200 min-w-0">
@@ -773,55 +1627,99 @@ const HotelDashboard = () => {
                     <p className="text-sm text-gray-500">Bill Number</p>
                     <p className="text-lg font-medium text-gray-900">#{selectedBill.billNumber || 'N/A'}</p>
                   </div>
-                  
+
                   <div>
                     <p className="text-sm text-gray-500">Guest Name</p>
                     <p className="text-lg font-medium text-gray-900">{selectedBill.guestName}</p>
                   </div>
-                  
+
+                  {selectedBill.companyName && (
+                    <div>
+                      <p className="text-sm text-gray-500">Company/Organization</p>
+                      <p className="text-lg font-medium text-gray-900">{selectedBill.companyName}</p>
+                    </div>
+                  )}
+
                   <div>
-                    <p className="text-sm text-gray-500">Total Amount</p>
-                    <p className="text-2xl font-bold text-green-600">₹{selectedBill.totalAmount}</p>
+                    <p className="text-sm text-gray-500">Room Rent</p>
+                    <p className="text-lg font-medium text-gray-900">₹{parseFloat(selectedBill.roomRent || 0).toFixed(2)}</p>
                   </div>
-                  
+
+                  {parseFloat(selectedBill.extraCharges) > 0 && (
+                    <div>
+                      <p className="text-sm text-gray-500">Extra Charges</p>
+                      <p className="text-lg font-medium text-gray-900">₹{parseFloat(selectedBill.extraCharges).toFixed(2)}</p>
+                    </div>
+                  )}
+
+                  {parseFloat(selectedBill.miscellaneous) > 0 && (
+                    <div>
+                      <p className="text-sm text-gray-500">Miscellaneous</p>
+                      <p className="text-lg font-medium text-gray-900">₹{parseFloat(selectedBill.miscellaneous).toFixed(2)}</p>
+                    </div>
+                  )}
+
+                  <div>
+                    <p className="text-sm text-gray-500">CGST / SGST</p>
+                    <p className="text-lg font-medium text-gray-900">{selectedBill.cgst}% / {selectedBill.sgst}%</p>
+                  </div>
+
+                  {parseFloat(selectedBill.discount) > 0 && (
+                    <div>
+                      <p className="text-sm text-gray-500">Discount</p>
+                      <p className="text-lg font-medium text-red-600">-₹{parseFloat(selectedBill.discount).toFixed(2)}</p>
+                    </div>
+                  )}
+
+                  {parseFloat(selectedBill.advance) > 0 && (
+                    <div>
+                      <p className="text-sm text-gray-500">Advance Paid</p>
+                      <p className="text-lg font-medium text-red-600">-₹{parseFloat(selectedBill.advance).toFixed(2)}</p>
+                    </div>
+                  )}
+
+                  <div>
+                    <p className="text-sm text-gray-500">Balance Due</p>
+                    <p className="text-2xl font-bold text-green-600">₹{parseFloat(selectedBill.totalAmount).toFixed(2)}</p>
+                  </div>
+
                   {selectedBill.roomNumber && (
                     <div>
                       <p className="text-sm text-gray-500">Room Number</p>
                       <p className="text-lg font-medium text-gray-900">{selectedBill.roomNumber}</p>
                     </div>
                   )}
-                  
+
                   {selectedBill.arrivalDate && (
                     <div>
                       <p className="text-sm text-gray-500">Arrival Date</p>
                       <p className="text-lg font-medium text-gray-900">
-                        {new Date(selectedBill.arrivalDate).toLocaleDateString()}
+                        {new Date(selectedBill.arrivalDate).toLocaleDateString('en-GB')}
                       </p>
                     </div>
                   )}
-                  
+
                   {selectedBill.departureDate && (
                     <div>
                       <p className="text-sm text-gray-500">Departure Date</p>
                       <p className="text-lg font-medium text-gray-900">
-                        {new Date(selectedBill.departureDate).toLocaleDateString()}
+                        {new Date(selectedBill.departureDate).toLocaleDateString('en-GB')}
                       </p>
                     </div>
                   )}
-                  
+
                   <div>
                     <p className="text-sm text-gray-500">Status</p>
-                    <span className={`inline-block px-3 py-1 text-sm rounded-full ${
-                      selectedBill.status === 'paid' 
-                        ? 'bg-green-100 text-green-800' 
-                        : 'bg-yellow-100 text-yellow-800'
-                    }`}>
+                    <span className={`inline-block px-3 py-1 text-sm rounded-full ${selectedBill.status === 'paid'
+                      ? 'bg-green-100 text-green-800'
+                      : 'bg-yellow-100 text-yellow-800'
+                      }`}>
                       {selectedBill.status || 'pending'}
                     </span>
                   </div>
                 </div>
               </div>
-              
+
               {/* Right Side - Bill Preview */}
               <div className="flex-1 p-6 bg-gray-50">
                 <h3 className="text-lg font-medium text-gray-900 mb-4">Bill Preview</h3>
@@ -830,10 +1728,10 @@ const HotelDashboard = () => {
                   <div className="text-center border-b-2 border-gray-800 pb-4 mb-4">
                     <h1 className="text-2xl font-bold text-gray-900">{hotel?.name || 'Hotel Name'}</h1>
                     <p className="text-sm text-gray-600 mt-1">{hotel?.address || 'Hotel Address'}</p>
-                    <p className="text-sm text-gray-600">Phone: {hotel?.phone || 'N/A'}</p>
+                    <p className="text-sm text-gray-600">Phone: {hotel?.phone || '-'}, {hotel?.secondaryPhone || ''}</p>
                     {hotel?.gstNumber && <p className="text-sm text-gray-600">GST: {hotel.gstNumber}</p>}
                   </div>
-                  
+
                   {/* Bill Info */}
                   <div className="flex justify-between mb-4">
                     <div>
@@ -845,40 +1743,22 @@ const HotelDashboard = () => {
                       <p className="font-medium">{formatDate(new Date())}</p>
                     </div>
                   </div>
-                  
+
                   {/* Customer Info */}
                   <div className="mb-4">
                     <p className="text-sm text-gray-600">Guest Details:</p>
-                    <p className="font-medium">{selectedBill.guestName}</p>
-                    {selectedBill.roomNumber && <p className="text-sm">Room: {selectedBill.roomNumber}</p>}
+                    <p className="font-medium">{selectedBill.guestName || 'Guest Name'}</p>
+                    {selectedBill.companyName && <p className="text-sm">Company: {selectedBill.companyName}</p>}
+                    {(selectedBill.roomNo || selectedBill.roomNumber) && (
+                      <p className="text-sm">Room: {selectedBill.roomNo || selectedBill.roomNumber}</p>
+                    )}
                     {selectedBill.arrivalDate && <p className="text-sm">Arrival: {formatDate(selectedBill.arrivalDate)}</p>}
                     {selectedBill.departureDate && <p className="text-sm">Departure: {formatDate(selectedBill.departureDate)}</p>}
                   </div>
-                  
-                  {/* Bill Items Table */}
-                  <table className="w-full border-collapse mb-4">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="text-left py-2">Description</th>
-                        <th className="text-right py-2">Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr className="border-b">
-                        <td className="py-2">Room Charges</td>
-                        <td className="text-right">₹{selectedBill.totalAmount}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                  
-                  {/* Total */}
-                  <div className="border-t-2 border-gray-800 pt-2">
-                    <div className="flex justify-between items-center">
-                      <span className="text-lg font-bold">Total Amount:</span>
-                      <span className="text-xl font-bold text-green-600">₹{selectedBill.totalAmount}</span>
-                    </div>
-                  </div>
-                  
+
+                  {/* ✅ Full breakdown table for view modal */}
+                  <BillBreakdownTable bill={selectedBill} />
+
                   {/* Footer */}
                   <div className="text-center mt-6 pt-4 border-t">
                     <p className="text-sm text-gray-600 italic">Thank you for staying with us!</p>
@@ -889,6 +1769,202 @@ const HotelDashboard = () => {
           </div>
         </div>
       )}
+      {/* ── EDIT BILL MODAL ─────────────────────────────────────── */}
+      {isEditModalOpen && editingBill && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            {/* Header */}
+            <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 z-10">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="bg-amber-100 rounded-lg p-2">
+                    <svg className="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-semibold text-gray-900">Edit Bill #{editingBill.billNumber}</h2>
+                    <p className="text-xs text-gray-500">Update the bill details below</p>
+                  </div>
+                </div>
+                <button onClick={() => setIsEditModalOpen(false)} className="text-gray-400 hover:text-gray-600">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            {/* Form */}
+            <div className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Guest Name *</label>
+                  <input type="text" value={editingBill.guestName}
+                    onChange={(e) => setEditingBill({ ...editingBill, guestName: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Room Number</label>
+                  <input type="text" value={editingBill.roomNo || editingBill.roomNumber || ''}
+                    onChange={(e) => setEditingBill({ ...editingBill, roomNo: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Room Rent *</label>
+                  <input type="number" value={editingBill.roomRent}
+                    onChange={(e) => setEditingBill({ ...editingBill, roomRent: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Arrival Date</label>
+                  <input type="date" value={editingBill.arrivalDate ? editingBill.arrivalDate.substring(0, 10) : ''}
+                    onChange={(e) => setEditingBill({ ...editingBill, arrivalDate: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Departure Date</label>
+                  <input type="date" value={editingBill.departureDate ? editingBill.departureDate.substring(0, 10) : ''}
+                    onChange={(e) => setEditingBill({ ...editingBill, departureDate: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Extra Charges</label>
+                  <input type="number" value={editingBill.extraCharges || ''} placeholder="0"
+                    onChange={(e) => setEditingBill({ ...editingBill, extraCharges: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Miscellaneous</label>
+                  <input type="number" value={editingBill.miscellaneous || ''} placeholder="0"
+                    onChange={(e) => setEditingBill({ ...editingBill, miscellaneous: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">CGST (%)</label>
+                  <select value={editingBill.cgst}
+                    onChange={(e) => setEditingBill({ ...editingBill, cgst: parseFloat(e.target.value) })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  >
+                    <option value={2.5}>2.5%</option>
+                    <option value={4}>4%</option>
+                    <option value={6}>6%</option>
+                    <option value={9}>9%</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">SGST (%)</label>
+                  <select value={editingBill.sgst}
+                    onChange={(e) => setEditingBill({ ...editingBill, sgst: parseFloat(e.target.value) })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  >
+                    <option value={2.5}>2.5%</option>
+                    <option value={4}>4%</option>
+                    <option value={6}>6%</option>
+                    <option value={9}>9%</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Discount</label>
+                  <input type="number" value={editingBill.discount || ''} placeholder="0"
+                    onChange={(e) => setEditingBill({ ...editingBill, discount: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Advance</label>
+                  <input type="number" value={editingBill.advance || ''} placeholder="0"
+                    onChange={(e) => setEditingBill({ ...editingBill, advance: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  />
+                </div>
+              </div>
+
+              {/* Live total preview */}
+              <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 flex justify-between items-center">
+                <span className="text-sm font-medium text-amber-800">Updated Balance Due</span>
+                <span className="text-xl font-bold text-amber-700">
+                  ₹{calculateTotalAmount(editingBill).finalTotal}
+                </span>
+              </div>
+
+              {/* Actions */}
+              <div className="flex gap-3 pt-2">
+                <button onClick={() => setIsEditModalOpen(false)}
+                  className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 transition-colors font-medium"
+                >
+                  Cancel
+                </button>
+                <button onClick={saveEditBill}
+                  className="flex-1 px-4 py-2 bg-amber-500 text-white rounded-md hover:bg-amber-600 transition-colors font-medium flex items-center justify-center gap-2"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                  </svg>
+                  Save Changes
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      
+      {/* Custom Toast Notification */}
+      {toast.visible && (
+        <div
+          className={`fixed top-4 right-4 z-50 p-4 rounded-lg shadow-lg transform transition-all duration-300 ${
+            toast.type === 'success' 
+              ? 'bg-green-500 text-white' 
+              : 'bg-red-500 text-white'
+          }`}
+          style={{
+            animation: 'slideIn 0.3s ease-out'
+          }}
+        >
+          <div className="flex items-center">
+            {toast.type === 'success' ? (
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+            ) : (
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            )}
+            <span className="font-medium">{toast.message}</span>
+          </div>
+        </div>
+      )}
+      
+      <style jsx>{`
+        @keyframes slideIn {
+          from {
+            transform: translateX(100%);
+            opacity: 0;
+          }
+          to {
+            transform: translateX(0);
+            opacity: 1;
+          }
+        }
+      `}</style>
     </div>
   );
 };
