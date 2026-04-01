@@ -8,6 +8,7 @@ const AppRoutes = () => {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<HotelLogin />} />
+        <Route path="/login" element={<HotelLogin />} />
         <Route path="/admin/dashboard" element={<AdminDashboard />} />
         <Route path="/hotel/login" element={<HotelLogin />} />
         <Route path="/hotel/dashboard" element={<HotelDashboard />} />

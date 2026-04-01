@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 const HotelDashboard = () => {
   const [bills, setBills] = useState([]);
   const [hotel, setHotel] = useState(null);
+  const [userRole, setUserRole] = useState('');
   const [toast, setToast] = useState({ message: '', type: '', visible: false });
   const [newBill, setNewBill] = useState({
     guestName: "",
@@ -51,19 +52,25 @@ const HotelDashboard = () => {
   const fetchHotelDetails = async () => {
     try {
       const token = localStorage.getItem("token");
-      const hotelData = localStorage.getItem("user");
+      
+      if (!token) {
+        console.error("No token found, redirecting to login");
+        navigate("/login");
+        return;
+      }
 
-      if (hotelData) {
-        const hotel = JSON.parse(hotelData);
-        setHotel(hotel);
-        localStorage.setItem("hotelName", hotel.name);
-      } else if (token) {
-        try {
-          const res = await api.get("/hotel/details");
-          setHotel(res.data);
-          localStorage.setItem("hotelName", res.data.name);
-        } catch (apiErr) {
-          console.error("Failed to fetch hotel details from API:", apiErr);
+      try {
+        const res = await api.get("/hotel/details");
+        setHotel(res.data.data);
+        localStorage.setItem("hotelName", res.data.data.name);
+        setUserRole(res.data.data.role || 'hotel');
+      } catch (apiErr) {
+        console.error("Failed to fetch hotel details from API:", apiErr);
+        if (apiErr.response?.status === 401) {
+          // Token expired or invalid, redirect to login
+          localStorage.removeItem("token");
+          navigate("/login");
+        } else {
           setHotel({ name: "Hotel" });
         }
       }
@@ -110,10 +117,12 @@ const HotelDashboard = () => {
     const discount = parseFloat(bill.discount) || 0;
     const advance = parseFloat(bill.advance) || 0;
 
+    // Exclude miscellaneous from taxable amount (restaurant charges already include tax)
+    const taxableSubtotal = roomRent + extraCharges;
     const subtotal = roomRent + extraCharges + miscellaneous;
-    const cgstAmount = subtotal * (parseFloat(bill.cgst) / 100);
-    const sgstAmount = subtotal * (parseFloat(bill.sgst) / 100);
-    const totalWithTax = subtotal + cgstAmount + sgstAmount;
+    const cgstAmount = taxableSubtotal * (parseFloat(bill.cgst) / 100);
+    const sgstAmount = taxableSubtotal * (parseFloat(bill.sgst) / 100);
+    const totalWithTax = taxableSubtotal + cgstAmount + sgstAmount + miscellaneous;
     const finalTotal = totalWithTax - discount - advance;
 
     return {
@@ -135,10 +144,12 @@ const HotelDashboard = () => {
     const discount = parseFloat(bill.discount) || 0;
     const advance = parseFloat(bill.advance) || 0;
 
+    // Exclude miscellaneous from taxable amount (restaurant charges already include tax)
+    const taxableSubtotal = roomRent + extraCharges;
     const subtotal = roomRent + extraCharges + miscellaneous;
-    const cgstAmount = subtotal * (cgst / 100);
-    const sgstAmount = subtotal * (sgst / 100);
-    const totalWithTax = subtotal + cgstAmount + sgstAmount;
+    const cgstAmount = taxableSubtotal * (cgst / 100);
+    const sgstAmount = taxableSubtotal * (sgst / 100);
+    const totalWithTax = taxableSubtotal + cgstAmount + sgstAmount + miscellaneous;
     const finalTotal = totalWithTax - discount - advance;
 
     const fmt = (n) => `₹${n.toFixed(2)}`;
@@ -151,7 +162,7 @@ const HotelDashboard = () => {
       rows += `<tr><td>Extra Charges</td><td>${fmt(extraCharges)}</td></tr>`;
     }
     if (miscellaneous > 0) {
-      rows += `<tr><td>Miscellaneous</td><td>${fmt(miscellaneous)}</td></tr>`;
+      rows += `<tr><td>Restaurant Amount</td><td>${fmt(miscellaneous)}</td></tr>`;
     }
 
     rows += `
@@ -227,6 +238,12 @@ const HotelDashboard = () => {
   const viewBillDetails = (bill) => {
     setSelectedBill(bill);
     setIsModalOpen(true);
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("hotelName");
+    navigate("/login");
   };
 
   // ─── Modern full-page previewBill ────────────────────────────────────────────
@@ -308,16 +325,15 @@ const HotelDashboard = () => {
             /* ── INFO CARDS ROW ── */
             .info-row { display: flex; gap: 16px; }
             .info-card {
-              flex: 1; background: #f8f9ff; border: 1px solid #e8eaf6;
+              flex: 1; background: #f5f5f5; border: 1px solid #333333;
               border-radius: 10px; padding: 18px 20px;
             }
             .info-card-label {
               font-size: 10px; font-weight: 600; letter-spacing: 2px;
-              text-transform: uppercase; color: #8892b0; margin-bottom: 10px;
+              text-transform: uppercase; color: #333333; margin-bottom: 10px;
             }
-            .info-card-value { font-size: 15px; font-weight: 600; color: #1a1a2e; line-height: 1.5; }
-            .info-card-sub   { font-size: 12px; color: #6b7280; margin-top: 3px; }
-
+            .info-card-value { font-size: 15px; font-weight: 600; color: #000000; line-height: 1.5; }
+            .info-card-sub   { font-size: 12px; color: #333333; margin-top: 3px; }
             .stay-badge {
               display: inline-block; background: #e2b96f; color: #1a1a2e;
               font-size: 11px; font-weight: 700; padding: 3px 10px;
@@ -327,7 +343,7 @@ const HotelDashboard = () => {
             /* ── CHARGES TABLE ── */
             .section-title {
               font-size: 11px; font-weight: 700; letter-spacing: 2px;
-              text-transform: uppercase; color: #8892b0; margin-bottom: 12px;
+              text-transform: uppercase; color: #333333; margin-bottom: 12px;
             }
             table {
               width: 100%; border-collapse: collapse; font-size: 13.5px;
@@ -347,15 +363,15 @@ const HotelDashboard = () => {
             tbody td:last-child { text-align: right; font-weight: 500; }
 
             tr.row-subtotal td {
-              background: #f0f2ff; font-weight: 700;
-              color: #1a1a2e; border-top: 2px solid #e8eaf6;
+              background: #e8e8e8; font-weight: 700;
+              color: #000000; border-top: 2px solid #333333;
             }
-            tr.row-tax td   { color: #4b5563; font-size: 13px; }
+            tr.row-tax td   { color: #333333; font-size: 13px; }
             tr.row-total-tax td {
-              background: #e8eaf6; font-weight: 700; color: #1a1a2e;
+              background: #d8d8d8; font-weight: 700; color: #000000;
             }
             tr.row-deduction td {
-              color: #dc2626; font-style: italic;
+              color: #cc0000; font-style: italic;
             }
 
             /* ── BALANCE DUE ── */
@@ -364,19 +380,19 @@ const HotelDashboard = () => {
               border-radius: 12px; padding: 22px 28px;
               display: flex; justify-content: space-between; align-items: center;
             }
-            .balance-label { color: rgba(255,255,255,0.7); font-size: 13px; font-weight: 500; }
-            .balance-label span { display: block; color: #fff; font-size: 17px; font-weight: 700; margin-top: 2px; }
+            .balance-label { color: #333333; font-size: 13px; font-weight: 500; }
+            .balance-label span { display: block; color: #1a1a2e; font-size: 17px; font-weight: 700; margin-top: 2px; }
             .balance-amount { font-size: 36px; font-weight: 800; color: #e2b96f; letter-spacing: -1px; }
 
             /* ── FOOTER ── */
             .footer {
-              background: #f8f9ff; border-top: 1px solid #e8eaf6;
+              background: #333333; border-top: 1px solid #1a1a2e;
               padding: 20px 48px; display: flex;
               justify-content: space-between; align-items: center;
             }
-            .footer-msg { font-size: 13px; font-style: italic; color: #6b7280; }
-            .footer-brand { font-size: 11px; color: #9ca3af; text-align: right; }
-            .footer-brand strong { display: block; color: #4b5563; }
+            .footer-msg { font-size: 13px; font-style: italic; color: #1a1a2e; }
+            .footer-brand { font-size: 11px; color: #1a1a2e; text-align: right; }
+            .footer-brand strong { display: block; color: #000000; }
 
             @media print {
               body { width: 210mm; min-height: 297mm; }
@@ -851,12 +867,6 @@ const HotelDashboard = () => {
     setSelectedBill(null);
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("hotelName");
-    navigate("/");
-  };
-
   const handlePageChange = (page) => {
     fetchBills(page);
   };
@@ -876,10 +886,12 @@ const HotelDashboard = () => {
     const discount = parseFloat(bill.discount) || 0;
     const advance = parseFloat(bill.advance) || 0;
 
+    // Exclude miscellaneous from taxable amount (restaurant charges already include tax)
+    const taxableSubtotal = roomRent + extraCharges;
     const subtotal = roomRent + extraCharges + miscellaneous;
-    const cgstAmount = subtotal * (cgst / 100);
-    const sgstAmount = subtotal * (sgst / 100);
-    const totalWithTax = subtotal + cgstAmount + sgstAmount;
+    const cgstAmount = taxableSubtotal * (cgst / 100);
+    const sgstAmount = taxableSubtotal * (sgst / 100);
+    const totalWithTax = taxableSubtotal + cgstAmount + sgstAmount + miscellaneous;
     const finalTotal = totalWithTax - discount - advance;
 
     const fmt = (n) => `₹${n.toFixed(2)}`;
@@ -907,10 +919,10 @@ const HotelDashboard = () => {
             </tr>
           )}
 
-          {/* Miscellaneous */}
+          {/* Restaurant Amount */}
           {miscellaneous > 0 && (
             <tr className="border-b">
-              <td className="py-2">Miscellaneous</td>
+              <td className="py-2">Restaurant Amount</td>
               <td className="text-right">{fmt(miscellaneous)}</td>
             </tr>
           )}
@@ -976,10 +988,12 @@ const HotelDashboard = () => {
     const sgst = parseFloat(bill.sgst) || 0;
     const discount = parseFloat(bill.discount) || 0;
     const advance = parseFloat(bill.advance) || 0;
+    // Exclude miscellaneous from taxable amount (restaurant charges already include tax)
+    const taxableSubtotal = roomRent + extraCharges;
     const subtotal = roomRent + extraCharges + miscellaneous;
-    const cgstAmount = subtotal * (cgst / 100);
-    const sgstAmount = subtotal * (sgst / 100);
-    const totalWithTax = subtotal + cgstAmount + sgstAmount;
+    const cgstAmount = taxableSubtotal * (cgst / 100);
+    const sgstAmount = taxableSubtotal * (sgst / 100);
+    const totalWithTax = taxableSubtotal + cgstAmount + sgstAmount + miscellaneous;
     const finalTotal = totalWithTax - discount - advance;
     const fmt = (n) => `₹${n.toFixed(2)}`;
     const logoUrl = hotel?.logoUrl || hotel?.logo || null;
@@ -1100,7 +1114,7 @@ const HotelDashboard = () => {
                   )}
                   {miscellaneous > 0 && (
                     <tr style={{ borderBottom: '1px solid #f0f0f8' }}>
-                      <td style={{ padding: '9px 12px', color: '#374151' }}>Miscellaneous</td>
+                      <td style={{ padding: '9px 12px', color: '#374151' }}>Restaurant Amount</td>
                       <td style={{ padding: '9px 12px', textAlign: 'right', fontWeight: 500 }}>{fmt(miscellaneous)}</td>
                     </tr>
                   )}
@@ -1339,34 +1353,28 @@ const HotelDashboard = () => {
                             </svg>
                             Print
                           </button>
-                          {/* <button
-                            onClick={() => viewBillModern(bill)}
-                            className="bg-blue-600 text-white py-1 px-3 rounded text-sm hover:bg-blue-700 transition-colors duration-200 flex items-center gap-1"
-                          >
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                            </svg>
-                            View
-                          </button> */}
-                          <button
-                            onClick={() => openEditBill(bill)}
-                            className="bg-amber-500 text-white py-1 px-3 rounded text-sm hover:bg-amber-600 transition-colors duration-200 flex items-center gap-1"
-                          >
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                            </svg>
-                            Edit
-                          </button>
-                          <button
-                            onClick={() => deleteBill(bill._id)}
-                            className="bg-red-600 text-white py-1 px-3 rounded text-sm hover:bg-red-700 transition-colors duration-200 flex items-center gap-1"
-                          >
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
-                            Delete
-                          </button>
+                          {userRole === 'admin' && (
+                            <button
+                              onClick={() => openEditBill(bill)}
+                              className="bg-amber-500 text-white py-1 px-3 rounded text-sm hover:bg-amber-600 transition-colors duration-200 flex items-center gap-1"
+                            >
+                              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                              </svg>
+                              Edit
+                            </button>
+                          )}
+                          {userRole === 'admin' && (
+                            <button
+                              onClick={() => deleteBill(bill._id)}
+                              className="bg-red-600 text-white py-1 px-3 rounded text-sm hover:bg-red-700 transition-colors duration-200 flex items-center gap-1"
+                            >
+                              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                              </svg>
+                              Delete
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1515,7 +1523,7 @@ const HotelDashboard = () => {
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Miscellaneous (Optional)</label>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Restaurant Amount</label>
                         <input
                           type="number"
                           placeholder="0"
@@ -1654,7 +1662,7 @@ const HotelDashboard = () => {
 
                   {parseFloat(selectedBill.miscellaneous) > 0 && (
                     <div>
-                      <p className="text-sm text-gray-500">Miscellaneous</p>
+                      <p className="text-sm text-gray-500">Restaurant Amount</p>
                       <p className="text-lg font-medium text-gray-900">₹{parseFloat(selectedBill.miscellaneous).toFixed(2)}</p>
                     </div>
                   )}
@@ -1847,7 +1855,7 @@ const HotelDashboard = () => {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Miscellaneous</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Restaurant Amount</label>
                   <input type="number" value={editingBill.miscellaneous || ''} placeholder="0"
                     onChange={(e) => setEditingBill({ ...editingBill, miscellaneous: e.target.value })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
@@ -1953,7 +1961,7 @@ const HotelDashboard = () => {
         </div>
       )}
       
-      <style jsx>{`
+      <style jsx="true">{`
         @keyframes slideIn {
           from {
             transform: translateX(100%);

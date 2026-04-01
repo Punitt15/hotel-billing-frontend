@@ -20,8 +20,7 @@ const HotelLogin = () => {
       const endpoint = isAdminMode ? "/admin/login" : "/hotel/login";
       const res = await api.post(endpoint, form);
       localStorage.setItem("token", res.data.token);
-      localStorage.setItem("user", JSON.stringify(res.data.hotel));
-
+      
       const dashboardPath = isAdminMode ? "/admin/dashboard" : "/hotel/dashboard";
       navigate(dashboardPath);
     } catch (err) {
