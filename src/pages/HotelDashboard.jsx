@@ -249,7 +249,7 @@ const HotelDashboard = () => {
   // ─── Modern full-page previewBill ────────────────────────────────────────────
   const previewBill = (bill) => {
     const { rows, finalTotal } = buildBillTableHTML(bill);
-    const logoUrl = hotel?.logoUrl || hotel?.logo || null;
+    const logoUrl = `/${hotel?.username || 'hotel'}.png`;
 
     const stayDays = (bill.arrivalDate && bill.departureDate)
       ? Math.max(1, Math.round((new Date(bill.departureDate) - new Date(bill.arrivalDate)) / (1000 * 60 * 60 * 24)))
@@ -299,7 +299,7 @@ const HotelDashboard = () => {
               display: flex; align-items: center; justify-content: center;
               overflow: hidden; flex-shrink: 0;
             }
-            .logo-circle img { width: 100%; height: 100%; object-fit: cover; }
+            .logo-circle img { width: 100%; height: 100%; object-fit: contain; }
             .logo-initials {
               font-size: 26px; font-weight: 700; color: #fff; letter-spacing: 1px;
             }
@@ -380,8 +380,8 @@ const HotelDashboard = () => {
               border-radius: 12px; padding: 22px 28px;
               display: flex; justify-content: space-between; align-items: center;
             }
-            .balance-label { color: #333333; font-size: 13px; font-weight: 500; }
-            .balance-label span { display: block; color: #1a1a2e; font-size: 17px; font-weight: 700; margin-top: 2px; }
+            .balance-label { color: rgba(255,255,255,0.7); font-size: 13px; font-weight: 500; }
+            .balance-label span { display: block; color: #fff; font-size: 17px; font-weight: 700; margin-top: 2px; }
             .balance-amount { font-size: 36px; font-weight: 800; color: #e2b96f; letter-spacing: -1px; }
 
             /* ── FOOTER ── */
@@ -407,7 +407,7 @@ const HotelDashboard = () => {
             <div class="banner-left">
               <div class="logo-circle">
                 ${logoUrl
-        ? `<img src="${logoUrl}" alt="logo"/>`
+        ? `<img src="${logoUrl}" alt="logo" onError="this.style.display='none';"/>`
         : `<span class="logo-initials">${(hotel?.name || 'H').charAt(0).toUpperCase()}</span>`
       }
               </div>
@@ -503,6 +503,7 @@ const HotelDashboard = () => {
   // ─── View bill in modern UI (new tab, no print) ───────────────────────────────
   const viewBillModern = (bill) => {
     const { rows: printRows, finalTotal: printFinalTotal } = buildBillTableHTML(bill);
+    const logoUrl = `/${hotel?.username || 'hotel'}.png`;
 
     const printReadyHTML = `
       <!DOCTYPE html>
@@ -522,7 +523,7 @@ const HotelDashboard = () => {
             .banner { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%); color: #fff; padding: 36px 48px 30px; display: flex; justify-content: space-between; align-items: center; }
             .banner-left { display: flex; align-items: center; gap: 18px; }
             .logo-circle { width: 72px; height: 72px; border-radius: 50%; background: rgba(255,255,255,0.15); border: 2px solid rgba(255,255,255,0.3); display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
-            .logo-circle img { width: 100%; height: 100%; object-fit: cover; }
+            .logo-circle img { width: 100%; height: 100%; object-fit: contain; }
             .logo-initials { font-size: 26px; font-weight: 700; color: #fff; }
             .hotel-name { font-size: 26px; font-weight: 700; }
             .hotel-sub { font-size: 12px; color: rgba(255,255,255,0.7); margin-top: 4px; line-height: 1.7; }
@@ -664,7 +665,7 @@ const HotelDashboard = () => {
               display: flex; align-items: center; justify-content: center;
               overflow: hidden; flex-shrink: 0;
             }
-            .logo-circle img { width: 100%; height: 100%; object-fit: cover; }
+            .logo-circle img { width: 100%; height: 100%; object-fit: contain; }
             .logo-initials { font-size: 26px; font-weight: 700; color: #fff; }
             .hotel-name { font-size: 26px; font-weight: 700; }
             .hotel-sub  { font-size: 12px; color: rgba(255,255,255,0.7); margin-top: 4px; line-height: 1.7; }
@@ -996,7 +997,7 @@ const HotelDashboard = () => {
     const totalWithTax = taxableSubtotal + cgstAmount + sgstAmount + miscellaneous;
     const finalTotal = totalWithTax - discount - advance;
     const fmt = (n) => `₹${n.toFixed(2)}`;
-    const logoUrl = hotel?.logoUrl || hotel?.logo || null;
+    const logoUrl = `/${hotel?.username || 'hotel'}.png`;
 
     const stayDays = (bill.arrivalDate && bill.departureDate)
       ? Math.max(1, Math.round((new Date(bill.departureDate) - new Date(bill.arrivalDate)) / (1000 * 60 * 60 * 24)))
@@ -1027,7 +1028,7 @@ const HotelDashboard = () => {
                 overflow: 'hidden', flexShrink: 0
               }}>
                 {logoUrl
-                  ? <img src={logoUrl} alt="logo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  ? <img src={logoUrl} alt="logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} onError={(e) => e.target.style.display = 'none'} />
                   : <span style={{ fontSize: '20px', fontWeight: 700, color: '#fff' }}>
                     {(hotel?.name || 'H').charAt(0).toUpperCase()}
                   </span>
@@ -1192,6 +1193,13 @@ const HotelDashboard = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between items-center h-16">
             <div className="flex items-center">
+              <div className="flex items-center mr-4">
+                <img 
+                  src={`/${hotel?.username || 'hotel'}.png`}
+                  alt="Hotel Logo"
+                  className="h-10 w-10 rounded-lg object-cover border-2 border-gray-200"
+                />
+              </div>
               <div>
                 <h1 className="text-2xl font-bold text-gray-900">
                   Hi {hotel?.name || 'Hotel'} team,
