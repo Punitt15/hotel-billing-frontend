@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import api from "../api/axios";
 import { useNavigate } from "react-router-dom";
 
@@ -8,6 +8,16 @@ const HotelLogin = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isAdminMode, setIsAdminMode] = useState(false);
   const navigate = useNavigate();
+
+  // Check for existing token on component mount
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (token) {
+      // Token exists, redirect to appropriate dashboard
+      const dashboardPath = isAdminMode ? "/admin/dashboard" : "/hotel/dashboard";
+      navigate(dashboardPath);
+    }
+  }, [isAdminMode, navigate]);
 
   const handleLogin = async () => {
     if (!form.username || !form.password) {

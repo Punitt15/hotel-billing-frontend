@@ -32,6 +32,7 @@ const HotelDashboard = () => {
   const [totalBills, setTotalBills] = useState(0);
   const [billsPerPage] = useState(10);
   const [arrivalDateFilter, setArrivalDateFilter] = useState("");
+  const [isLoadingBills, setIsLoadingBills] = useState(false);
   const navigate = useNavigate();
 
   const showToast = (message, type = 'success') => {
@@ -81,6 +82,7 @@ const HotelDashboard = () => {
   };
 
   const fetchBills = async (page = 1, arrivalDate = arrivalDateFilter) => {
+    setIsLoadingBills(true);
     try {
       const url = `/bills?page=${page}&limit=${billsPerPage}${arrivalDate ? `&arrivalDate=${arrivalDate}` : ''}`;
       const res = await api.get(url);
@@ -107,6 +109,8 @@ const HotelDashboard = () => {
       setTotalPages(1);
       setCurrentPage(page);
       setTotalBills(0);
+    } finally {
+      setIsLoadingBills(false);
     }
   };
 
@@ -1316,7 +1320,14 @@ const HotelDashboard = () => {
           </div>
 
           <div className="p-4 sm:p-6">
-            {bills.length === 0 ? (
+            {isLoadingBills ? (
+              <div className="flex justify-center items-center py-8 sm:py-12">
+                <div className="flex flex-col items-center gap-4">
+                  <div className="animate-spin rounded-full h-10 w-10 sm:h-12 sm:w-12 border-b-2 border-gray-200 border-t-blue-600"></div>
+                  <p className="text-sm sm:text-base text-gray-500 font-medium">Loading bills...</p>
+                </div>
+              </div>
+            ) : bills.length === 0 ? (
               <div className="text-center py-8 sm:py-12">
                 <svg className="mx-auto h-10 w-10 sm:h-12 sm:w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
