@@ -249,7 +249,7 @@ const HotelDashboard = () => {
   // ─── Modern full-page previewBill ────────────────────────────────────────────
   const previewBill = (bill) => {
     const { rows, finalTotal } = buildBillTableHTML(bill);
-    const logoUrl = `/${hotel?.username || 'hotel'}.png`;
+    const logoUrl = `/${hotel?.username || 'estay'}.png`;
 
     const stayDays = (bill.arrivalDate && bill.departureDate)
       ? Math.max(1, Math.round((new Date(bill.departureDate) - new Date(bill.arrivalDate)) / (1000 * 60 * 60 * 24)))
@@ -503,7 +503,7 @@ const HotelDashboard = () => {
   // ─── View bill in modern UI (new tab, no print) ───────────────────────────────
   const viewBillModern = (bill) => {
     const { rows: printRows, finalTotal: printFinalTotal } = buildBillTableHTML(bill);
-    const logoUrl = `/${hotel?.username || 'hotel'}.png`;
+    const logoUrl = `/${hotel?.username || 'estay'}.png`;
 
     const printReadyHTML = `
       <!DOCTYPE html>
@@ -997,7 +997,7 @@ const HotelDashboard = () => {
     const totalWithTax = taxableSubtotal + cgstAmount + sgstAmount + miscellaneous;
     const finalTotal = totalWithTax - discount - advance;
     const fmt = (n) => `₹${n.toFixed(2)}`;
-    const logoUrl = `/${hotel?.username || 'hotel'}.png`;
+    const logoUrl = `/${hotel?.username || 'estay'}.png`;
 
     const stayDays = (bill.arrivalDate && bill.departureDate)
       ? Math.max(1, Math.round((new Date(bill.departureDate) - new Date(bill.arrivalDate)) / (1000 * 60 * 60 * 24)))
@@ -1195,7 +1195,7 @@ const HotelDashboard = () => {
             <div className="flex items-center w-full sm:w-auto">
               <div className="flex items-center mr-3 sm:mr-4">
                 <img 
-                  src={`/${hotel?.username || 'hotel'}.png`}
+                  src={`/${hotel?.username || 'estay'}.png`}
                   alt="Hotel Logo"
                   className="h-8 w-8 sm:h-10 sm:w-10 rounded-lg object-cover border-2 border-gray-200"
                 />
