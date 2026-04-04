@@ -1191,62 +1191,63 @@ const HotelDashboard = () => {
       {/* Header */}
       <div className="bg-white shadow-sm border-b border-gray-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center">
-              <div className="flex items-center mr-4">
-                <img 
+          <div className="flex flex-col sm:flex-row justify-between items-center py-3 sm:py-0 sm:h-16 gap-3">
+            <div className="flex items-center w-full sm:w-auto">
+              <div className="flex items-center mr-3 sm:mr-4">
+                <img s
                   src={`/${hotel?.username || 'hotel'}.png`}
                   alt="Hotel Logo"
-                  className="h-10 w-10 rounded-lg object-cover border-2 border-gray-200"
+                  className="h-8 w-8 sm:h-10 sm:w-10 rounded-lg object-cover border-2 border-gray-200"
                 />
               </div>
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900">
+              <div className="min-w-0 flex-1">
+                <h1 className="text-lg sm:text-2xl font-bold text-gray-900 truncate">
                   Hi {hotel?.name || 'Hotel'} team,
                 </h1>
-                <h2 className="text-sm text-gray-500">Welcome to your dashboard</h2>
+                <h2 className="text-xs sm:text-sm text-gray-500">Welcome to your dashboard</h2>
               </div>
             </div>
             <button
               onClick={handleLogout}
-              className="bg-red-600 text-white px-4 py-2 rounded-md hover:bg-red-700 transition-colors duration-200 font-medium flex items-center"
+              className="w-full sm:w-auto bg-red-600 text-white px-4 py-2 rounded-md hover:bg-red-700 transition-colors duration-200 font-medium flex items-center justify-center sm:justify-start"
             >
               <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
               </svg>
-              Logout
+              <span className="hidden sm:inline">Logout</span>
+              <span className="sm:hidden">Sign Out</span>
             </button>
           </div>
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
         {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-          <div className="bg-white rounded-lg shadow-md p-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-4 sm:gap-6 mb-6 sm:mb-8">
+          <div className="bg-white rounded-lg shadow-md p-4 sm:p-6">
             <div className="flex items-center">
-              <div className="bg-blue-100 rounded-lg p-3 mr-4">
-                <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <div className="bg-blue-100 rounded-lg p-2 sm:p-3 mr-3 sm:mr-4">
+                <svg className="w-5 h-5 sm:w-6 sm:h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
               </div>
               <div>
-                <p className="text-sm text-gray-500">Total Bills</p>
-                <p className="text-2xl font-bold text-gray-900">{totalBills}</p>
+                <p className="text-xs sm:text-sm text-gray-500">Total Bills</p>
+                <p className="text-xl sm:text-2xl font-bold text-gray-900">{totalBills}</p>
               </div>
             </div>
           </div>
 
-          <div className="bg-white rounded-lg shadow-md p-6">
+          <div className="bg-white rounded-lg shadow-md p-4 sm:p-6">
             <div className="flex items-center">
-              <div className="bg-green-100 rounded-lg p-3 mr-4">
-                <svg className="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <div className="bg-green-100 rounded-lg p-2 sm:p-3 mr-3 sm:mr-4">
+                <svg className="w-5 h-5 sm:w-6 sm:h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
               </div>
               <div>
-                <p className="text-sm text-gray-500">Total Revenue</p>
-                <p className="text-2xl font-bold text-gray-900">
+                <p className="text-xs sm:text-sm text-gray-500">Total Revenue</p>
+                <p className="text-xl sm:text-2xl font-bold text-gray-900">
                   ₹{(bills || []).reduce((sum, bill) => sum + (parseFloat(bill.totalAmount + bill.advance) || 0), 0).toFixed(2)}
                 </p>
               </div>
@@ -1256,65 +1257,68 @@ const HotelDashboard = () => {
 
         {/* Bills List Section */}
         <div className="bg-white rounded-lg shadow-md">
-          <div className="px-6 py-4 border-b border-gray-200">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-gray-900 flex items-center">
-                <svg className="w-5 h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-200">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <h2 className="text-base sm:text-lg font-semibold text-gray-900 flex items-center">
+                <svg className="w-4 h-4 sm:w-5 sm:h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
                 </svg>
-                Recent Bills
-                <span className="ml-2 text-sm font-normal text-gray-500">
+                <span className="truncate">Recent Bills</span>
+              </h2>
+              
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full sm:w-auto">
+                <span className="text-xs sm:text-sm text-gray-500 order-first sm:order-none">
                   Page {currentPage} of {totalPages} ({totalBills} total bills)
                 </span>
-              </h2>
-
-              <div className="flex items-center gap-4">
-                <div className="flex items-center">
-                  <label htmlFor="arrivalDateFilter" className="mr-2 text-sm font-medium text-gray-700">Filter by Arrival Date:</label>
-                  <input
-                    id="arrivalDateFilter"
-                    type="date"
-                    value={arrivalDateFilter}
-                    onChange={(e) => {
-                      setArrivalDateFilter(e.target.value);
-                      fetchBills(1, e.target.value);
-                    }}
-                    className="border border-gray-300 rounded-md px-3 py-1.5 text-sm focus:ring-blue-500 focus:border-blue-500 outline-none"
-                  />
-                  {arrivalDateFilter && (
-                    <button
-                      onClick={() => {
-                        setArrivalDateFilter("");
-                        fetchBills(1, "");
+                
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full sm:w-auto">
+                  <div className="flex items-center w-full sm:w-auto">
+                    <label htmlFor="arrivalDateFilter" className="mr-2 text-xs sm:text-sm font-medium text-gray-700 whitespace-nowrap">Filter:</label>
+                    <input
+                      id="arrivalDateFilter"
+                      type="date"
+                      value={arrivalDateFilter}
+                      onChange={(e) => {
+                        setArrivalDateFilter(e.target.value);
+                        fetchBills(1, e.target.value);
                       }}
-                      className="ml-2 text-gray-400 hover:text-red-500 transition-colors"
-                      title="Clear Filter"
-                    >
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </button>
-                  )}
-                </div>
+                      className="border border-gray-300 rounded-md px-2 sm:px-3 py-1.5 text-xs sm:text-sm focus:ring-blue-500 focus:border-blue-500 outline-none w-full sm:w-auto"
+                    />
+                    {arrivalDateFilter && (
+                      <button
+                        onClick={() => {
+                          setArrivalDateFilter("");
+                          fetchBills(1, "");
+                        }}
+                        className="ml-2 text-gray-400 hover:text-red-500 transition-colors"
+                        title="Clear Filter"
+                      >
+                        <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
 
-                <button
-                  onClick={() => setShowCreateForm(!showCreateForm)}
-                  className="bg-green-600 text-white px-4 py-2 rounded-md hover:bg-green-700 transition-colors duration-200 font-medium flex items-center"
-                  style={{ backgroundColor: '#16a34a', color: 'white' }}
-                >
-                  <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                  </svg>
-                  {showCreateForm ? 'Hide Form' : 'Create Bill'}
-                </button>
+                  <button
+                    onClick={() => setShowCreateForm(!showCreateForm)}
+                    className="w-full sm:w-auto bg-green-600 text-white px-3 sm:px-4 py-2 rounded-md hover:bg-green-700 transition-colors duration-200 font-medium flex items-center justify-center"
+                    style={{ backgroundColor: '#16a34a', color: 'white' }}
+                  >
+                    <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                    </svg>
+                    {showCreateForm ? 'Hide Form' : 'Create Bill'}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
 
-          <div className="p-6">
+          <div className="p-4 sm:p-6">
             {bills.length === 0 ? (
-              <div className="text-center py-12">
-                <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <div className="text-center py-8 sm:py-12">
+                <svg className="mx-auto h-10 w-10 sm:h-12 sm:w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
                 <h3 className="mt-2 text-sm font-medium text-gray-900">No bills found</h3>
@@ -1322,16 +1326,16 @@ const HotelDashboard = () => {
               </div>
             ) : (
               <>
-                <div className="space-y-4">
+                <div className="space-y-3 sm:space-y-4">
                   {bills.map((bill) => (
-                    <div key={bill._id} className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow duration-200">
-                      <div className="flex justify-between items-start">
-                        <div className="flex-1">
-                          <div className="flex items-center justify-between">
-                            <h3 className="text-lg font-medium text-gray-900">Bill #{bill.billNumber || 'N/A'}</h3>
+                    <div key={bill._id} className="border border-gray-200 rounded-lg p-3 sm:p-4 hover:shadow-md transition-shadow duration-200">
+                      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-start gap-3">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between mb-2">
+                            <h3 className="text-base sm:text-lg font-medium text-gray-900 truncate">Bill #{bill.billNumber || 'N/A'}</h3>
                           </div>
 
-                          <div className="mt-2 space-y-1">
+                          <div className="space-y-1">
                             <p className="text-sm text-gray-600">
                               <span className="font-medium">Guest:</span> {bill.guestName}
                             </p>
@@ -1340,47 +1344,50 @@ const HotelDashboard = () => {
                                 <span className="font-medium">Room:</span> {bill.roomNumber}
                               </p>
                             )}
-                            <p className="text-lg font-bold text-green-600">
+                            <p className="text-base sm:text-lg font-bold text-green-600">
                               ₹{bill?.totalAmount + bill?.advance}
                             </p>
                             {bill.arrivalDate && (
-                              <p className="text-sm text-gray-500">
+                              <p className="text-xs sm:text-sm text-gray-500">
                                 <span className="font-medium">Arrival:</span> {new Date(bill.arrivalDate).toLocaleDateString('en-GB')}
                               </p>
                             )}
                           </div>
                         </div>
 
-                        <div className="flex gap-2 ml-4">
+                        <div className="flex flex-row sm:flex-col gap-2 ml-0 sm:ml-4">
                           <button
                             onClick={() => previewBill(bill)}
-                            className="bg-purple-600 text-white py-1 px-3 rounded text-sm hover:bg-purple-700 transition-colors duration-200 flex items-center gap-1"
+                            className="bg-purple-600 text-white py-1.5 px-3 rounded text-xs sm:text-sm hover:bg-purple-700 transition-colors duration-200 flex items-center gap-1 whitespace-nowrap"
                           >
                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
                             </svg>
-                            Print
+                            <span className="hidden sm:inline">Print</span>
+                            <span className="sm:hidden">🖨</span>
                           </button>
                           {userRole === 'admin' && (
                             <button
                               onClick={() => openEditBill(bill)}
-                              className="bg-amber-500 text-white py-1 px-3 rounded text-sm hover:bg-amber-600 transition-colors duration-200 flex items-center gap-1"
+                              className="bg-amber-500 text-white py-1.5 px-3 rounded text-xs sm:text-sm hover:bg-amber-600 transition-colors duration-200 flex items-center gap-1 whitespace-nowrap"
                             >
                               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                               </svg>
-                              Edit
+                              <span className="hidden sm:inline">Edit</span>
+                              <span className="sm:hidden">✏</span>
                             </button>
                           )}
                           {userRole === 'admin' && (
                             <button
                               onClick={() => deleteBill(bill._id)}
-                              className="bg-red-600 text-white py-1 px-3 rounded text-sm hover:bg-red-700 transition-colors duration-200 flex items-center gap-1"
+                              className="bg-red-600 text-white py-1.5 px-3 rounded text-xs sm:text-sm hover:bg-red-700 transition-colors duration-200 flex items-center gap-1 whitespace-nowrap"
                             >
                               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                               </svg>
-                              Delete
+                              <span className="hidden sm:inline">Delete</span>
+                              <span className="sm:hidden">🗑</span>
                             </button>
                           )}
                         </div>
@@ -1433,122 +1440,122 @@ const HotelDashboard = () => {
         {showCreateForm && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-40">
             <div className="bg-white rounded-lg w-full max-w-6xl max-h-[90vh] overflow-y-auto">
-              <div className="sticky top-0 bg-white border-b border-gray-200 p-6 z-10">
+              <div className="sticky top-0 bg-white border-b border-gray-200 p-4 sm:p-6 z-10">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-xl font-semibold text-gray-900">Generate New Bill</h2>
+                  <h2 className="text-lg sm:text-xl font-semibold text-gray-900">Generate New Bill</h2>
                   <button
                     onClick={() => setShowCreateForm(false)}
                     className="text-gray-400 hover:text-gray-600 transition-colors"
                   >
-                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                     </svg>
                   </button>
                 </div>
               </div>
 
-              <div className="flex flex-row">
+              <div className="flex flex-col sm:flex-row">
                 {/* Left Side - Form */}
-                <div className="flex-1 p-6 border-r border-gray-200 min-w-0">
-                  <h3 className="text-lg font-medium text-gray-900 mb-4">Bill Details</h3>
-                  <div className="space-y-4">
+                <div className="flex-1 p-4 sm:p-6 sm:border-r sm:border-gray-200 min-w-0">
+                  <h3 className="text-base sm:text-lg font-medium text-gray-900 mb-3 sm:mb-4">Bill Details</h3>
+                  <div className="space-y-3 sm:space-y-4">
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Guest Name *</label>
+                      <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Guest Name *</label>
                       <input
                         type="text"
                         placeholder="Enter guest name"
                         value={newBill.guestName}
                         onChange={(e) => setNewBill({ ...newBill, guestName: e.target.value })}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
                       />
                     </div>
                     
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Company/Organization Name (Optional)</label>
+                      <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Company/Organization Name (Optional)</label>
                       <input
                         type="text"
                         placeholder="Enter company/organization name"
                         value={newBill.companyName}
                         onChange={(e) => setNewBill({ ...newBill, companyName: e.target.value })}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Room Number</label>
+                      <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Room Number</label>
                       <input
                         type="text"
                         placeholder="Enter room number"
                         value={newBill.roomNo}
                         onChange={(e) => setNewBill({ ...newBill, roomNo: e.target.value })}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
                       />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Arrival Date</label>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Arrival Date</label>
                         <input
                           type="date"
                           value={newBill.arrivalDate}
                           onChange={(e) => setNewBill({ ...newBill, arrivalDate: e.target.value })}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Departure Date</label>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Departure Date</label>
                         <input
                           type="date"
                           value={newBill.departureDate}
                           onChange={(e) => setNewBill({ ...newBill, departureDate: e.target.value })}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Room Rent *</label>
+                      <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Room Rent *</label>
                       <input
                         type="number"
                         placeholder="Enter room rent"
                         value={newBill.roomRent}
                         onChange={(e) => setNewBill({ ...newBill, roomRent: e.target.value })}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
                       />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Extra Charges (Optional)</label>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Extra Charges (Optional)</label>
                         <input
                           type="number"
                           placeholder="0"
                           value={newBill.extraCharges}
                           onChange={(e) => setNewBill({ ...newBill, extraCharges: e.target.value })}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Restaurant Amount</label>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Restaurant Amount</label>
                         <input
                           type="number"
                           placeholder="0"
                           value={newBill.miscellaneous}
                           onChange={(e) => setNewBill({ ...newBill, miscellaneous: e.target.value })}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
                         />
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">CGST (%)</label>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">CGST (%)</label>
                         <select
                           value={newBill.cgst}
                           onChange={(e) => setNewBill({ ...newBill, cgst: parseFloat(e.target.value) })}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
                         >
                           <option value={2.5}>2.5%</option>
                           <option value={4}>4%</option>
@@ -1558,11 +1565,11 @@ const HotelDashboard = () => {
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">SGST (%)</label>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">SGST (%)</label>
                         <select
                           value={newBill.sgst}
                           onChange={(e) => setNewBill({ ...newBill, sgst: parseFloat(e.target.value) })}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
                         >
                           <option value={2.5}>2.5%</option>
                           <option value={4}>4%</option>
@@ -1572,28 +1579,42 @@ const HotelDashboard = () => {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Discount (Optional)</label>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Discount (Optional)</label>
                         <input
                           type="number"
                           placeholder="0"
                           value={newBill.discount}
                           onChange={(e) => setNewBill({ ...newBill, discount: e.target.value })}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Advance (Optional)</label>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Advance (Optional)</label>
                         <input
                           type="number"
                           placeholder="0"
                           value={newBill.advance}
                           onChange={(e) => setNewBill({ ...newBill, advance: e.target.value })}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500"
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
                         />
                       </div>
+                    </div>
+
+                    {/* Mobile Preview Button */}
+                    <div className="sm:hidden">
+                      <button
+                        onClick={() => viewBillModern(newBill)}
+                        className="w-full bg-blue-600 text-white py-2 px-4 rounded-md hover:bg-blue-700 transition-colors duration-200 font-medium mb-3"
+                      >
+                        <svg className="w-4 h-4 mr-2 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                        </svg>
+                        Preview Bill
+                      </button>
                     </div>
 
                     <button
@@ -1606,8 +1627,8 @@ const HotelDashboard = () => {
                   </div>
                 </div>
 
-                {/* Right Side - Modern Bill Preview */}
-                <div className="flex-1 bg-[#f0f2f5] overflow-y-auto">
+                {/* Right Side - Modern Bill Preview - Hidden on Mobile */}
+                <div className="hidden sm:flex flex-1 bg-[#f0f2f5] overflow-y-auto">
                   <ModernBillPreview bill={newBill} hotel={hotel} billNumber={Number(hotel?.billNumber || 0) + 1} />
                 </div>
               </div>

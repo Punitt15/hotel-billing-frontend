@@ -1,7 +1,8 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: "https://hotel-room-management-system-api.onrender.com/api",
+  // baseURL: "https://hotel-room-management-system-api.onrender.com/api",
+  baseURL: "https://hotel-room-management-system-api-x9.vercel.app/api",
 });
 
 api.interceptors.request.use((config) => {
