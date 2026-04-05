@@ -33,6 +33,7 @@ const HotelDashboard = () => {
   const [billsPerPage] = useState(10);
   const [arrivalDateFilter, setArrivalDateFilter] = useState("");
   const [isLoadingBills, setIsLoadingBills] = useState(false);
+  const [isCreatingBill, setIsCreatingBill] = useState(false);
   const navigate = useNavigate();
 
   const showToast = (message, type = 'success') => {
@@ -187,11 +188,12 @@ const HotelDashboard = () => {
   };
 
   const createBill = async () => {
-    if (!newBill.guestName || !newBill.roomRent) {
+    if (!newBill.guestName || !newBill.roomRent || !newBill.roomNo || !newBill.arrivalDate || !newBill.departureDate) {
       showToast("Please fill in all required fields", 'error');
       return;
     }
 
+    setIsCreatingBill(true);
     const calculated = calculateTotalAmount(newBill);
     const billToSubmit = {
       ...newBill,
@@ -229,6 +231,8 @@ const HotelDashboard = () => {
       console.error("Error creating bill:", error);
       const errorMessage = error.response?.data?.message || error.response?.data?.error || "Failed to create bill. Please try again.";
       showToast(errorMessage, 'error');
+    } finally {
+      setIsCreatingBill(false);
     }
   };
 
@@ -288,8 +292,6 @@ const HotelDashboard = () => {
 
             /* ── TOP BANNER ── */
             .banner {
-              background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%);
-              color: #fff;
               padding: 36px 48px 30px;
               display: flex;
               justify-content: space-between;
@@ -308,19 +310,19 @@ const HotelDashboard = () => {
               font-size: 26px; font-weight: 700; color: #fff; letter-spacing: 1px;
             }
             .hotel-name { font-size: 26px; font-weight: 700; letter-spacing: 0.5px; }
-            .hotel-sub  { font-size: 12px; color: rgba(255,255,255,0.7); margin-top: 4px; line-height: 1.6; }
+            .hotel-sub  { font-size: 12px; color: rgba(56, 56, 56, 0.7); margin-top: 4px; line-height: 1.6; }
             .banner-right { text-align: right; }
             .invoice-label {
               font-size: 11px; font-weight: 600; letter-spacing: 3px;
               color: rgba(255,255,255,0.5); text-transform: uppercase; margin-bottom: 6px;
             }
-            .invoice-number { font-size: 32px; font-weight: 700; color: #e2b96f; }
+            .invoice-number { font-size: 32px; font-weight: 800; color: #000; }
             .invoice-date   { font-size: 12px; color: rgba(255,255,255,0.6); margin-top: 4px; }
 
             /* ── GOLD ACCENT BAR ── */
             .accent-bar {
-              height: 5px;
-              background: linear-gradient(90deg, #e2b96f, #f5d58e, #e2b96f);
+              height: 3px;
+              background: #000;
             }
 
             /* ── BODY CONTENT ── */
@@ -329,7 +331,7 @@ const HotelDashboard = () => {
             /* ── INFO CARDS ROW ── */
             .info-row { display: flex; gap: 16px; }
             .info-card {
-              flex: 1; background: #f5f5f5; border: 1px solid #333333;
+              flex: 1; background: #fff; border: 1.5pt solid #000;
               border-radius: 10px; padding: 18px 20px;
             }
             .info-card-label {
@@ -352,10 +354,6 @@ const HotelDashboard = () => {
             table {
               width: 100%; border-collapse: collapse; font-size: 13.5px;
             }
-            thead tr {
-              background: linear-gradient(135deg, #1a1a2e, #0f3460);
-              color: #fff;
-            }
             thead th {
               padding: 12px 16px; font-weight: 600;
               font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase;
@@ -375,36 +373,38 @@ const HotelDashboard = () => {
               background: #d8d8d8; font-weight: 700; color: #000000;
             }
             tr.row-deduction td {
-              color: #cc0000; font-style: italic;
+              color: #000 !important; /* Force black */
+              font-weight: 700;
+              font-style: italic;
             }
 
             /* ── BALANCE DUE ── */
             .balance-section {
-              background: linear-gradient(135deg, #1a1a2e 0%, #0f3460 100%);
-              border-radius: 12px; padding: 22px 28px;
+              border: 2pt solid #000;
+              background: #fff;
+              color: #000; padding: 22px 28px;
               display: flex; justify-content: space-between; align-items: center;
             }
-            .balance-label { color: rgba(255,255,255,0.7); font-size: 13px; font-weight: 500; }
-            .balance-label span { display: block; color: #fff; font-size: 17px; font-weight: 700; margin-top: 2px; }
-            .balance-amount { font-size: 36px; font-weight: 800; color: #e2b96f; letter-spacing: -1px; }
-
-            /* ── FOOTER ── */
-            .footer {
-              background: #333333; border-top: 1px solid #1a1a2e;
-              padding: 20px 48px; display: flex;
-              justify-content: space-between; align-items: center;
+            .balance-label { font-size: 13px; font-weight: 500; }
+            .balance-amount {
+              font-size: 28px; font-weight: 800; color: #000;
             }
-            .footer-msg { font-size: 13px; font-style: italic; color: #1a1a2e; }
-            .footer-brand { font-size: 11px; color: #1a1a2e; text-align: right; }
-            .footer-brand strong { display: block; color: #000000; }
 
-            @media print {
-              body { width: 210mm; min-height: 297mm; }
-              @page { margin: 0; }
-            }
-          </style>
-        </head>
-        <body>
+          /* ── FOOTER ── */
+          .footer {
+            background: transparent; border-top: 1px solid #1a1a2e; padding: 20px 48px; display: flex; justify-content: space-between; align-items: center;
+          }
+          .footer-msg { font-size: 13px; font-style: italic; color: #1a1a2e; }
+          .footer-brand { font-size: 11px; color: #1a1a2e; text-align: right; }
+          .footer-brand strong { display: block; color: #000000; }
+
+          @media print {
+            body { width: 210mm; min-height: 297mm; }
+            @page { margin: 0; }
+          }
+        </style>
+      </head>
+      <body>
 
           <!-- BANNER -->
           <div class="banner">
@@ -499,344 +499,16 @@ const HotelDashboard = () => {
       </html>
     `);
     printWindow.document.close();
-    // Directly trigger print dialog — no viewing, just print
-    printWindow.onload = () => printWindow.print();
-    printWindow.print();
-  };
-
-  // ─── View bill in modern UI (new tab, no print) ───────────────────────────────
-  const viewBillModern = (bill) => {
-    const { rows: printRows, finalTotal: printFinalTotal } = buildBillTableHTML(bill);
-    const logoUrl = `/${hotel?.username || 'estay'}.png`;
-
-    const printReadyHTML = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title></title>
-          <style>
-            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-            * { box-sizing: border-box; margin: 0; padding: 0; }
-            @page { size: A4; margin: 0; }
-            body {
-              font-family: 'Inter', Arial, sans-serif;
-              background: #fff; color: #1a1a2e;
-              width: 210mm; min-height: 297mm;
-              margin: 0 auto; display: flex; flex-direction: column;
-            }
-            .banner { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%); color: #fff; padding: 36px 48px 30px; display: flex; justify-content: space-between; align-items: center; }
-            .banner-left { display: flex; align-items: center; gap: 18px; }
-            .logo-circle { width: 72px; height: 72px; border-radius: 50%; background: rgba(255,255,255,0.15); border: 2px solid rgba(255,255,255,0.3); display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
-            .logo-circle img { width: 100%; height: 100%; object-fit: contain; }
-            .logo-initials { font-size: 26px; font-weight: 700; color: #fff; }
-            .hotel-name { font-size: 26px; font-weight: 700; }
-            .hotel-sub { font-size: 12px; color: rgba(255,255,255,0.7); margin-top: 4px; line-height: 1.7; }
-            .banner-right { text-align: right; }
-            .invoice-label { font-size: 11px; font-weight: 600; letter-spacing: 3px; color: rgba(255,255,255,0.5); text-transform: uppercase; margin-bottom: 6px; }
-            .invoice-number { font-size: 32px; font-weight: 700; color: #e2b96f; }
-            .invoice-date { font-size: 12px; color: rgba(255,255,255,0.6); margin-top: 4px; }
-            .accent-bar { height: 5px; background: linear-gradient(90deg, #e2b96f, #f5d58e, #e2b96f); }
-            .content { padding: 36px 48px; flex: 1; display: flex; flex-direction: column; gap: 28px; }
-            .info-row { display: flex; gap: 16px; }
-            .info-card { flex: 1; background: #f8f9ff; border: 1px solid #e8eaf6; border-radius: 10px; padding: 18px 20px; }
-            .info-card-label { font-size: 10px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: #8892b0; margin-bottom: 10px; }
-            .info-card-value { font-size: 15px; font-weight: 600; color: #1a1a2e; line-height: 1.5; }
-            .info-card-sub { font-size: 12px; color: #6b7280; margin-top: 3px; }
-            .stay-badge { display: inline-block; background: #e2b96f; color: #1a1a2e; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; margin-top: 6px; }
-            .section-title { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #8892b0; margin-bottom: 12px; }
-            table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-            thead tr { background: linear-gradient(135deg, #1a1a2e, #0f3460); color: #fff; }
-            thead th { padding: 12px 16px; font-weight: 600; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; }
-            thead th:last-child { text-align: right; }
-            tbody tr { border-bottom: 1px solid #f0f0f8; }
-            tbody tr:nth-child(even) { background: #fafafa; }
-            tbody td { padding: 12px 16px; color: #374151; }
-            tbody td:last-child { text-align: right; font-weight: 500; }
-            tr.row-subtotal td { background: #f0f2ff; font-weight: 700; color: #1a1a2e; border-top: 2px solid #e8eaf6; }
-            tr.row-tax td { color: #4b5563; font-size: 13px; }
-            tr.row-total-tax td { background: #e8eaf6; font-weight: 700; color: #1a1a2e; }
-            tr.row-deduction td { color: #dc2626; font-style: italic; }
-            .balance-section { background: linear-gradient(135deg, #1a1a2e 0%, #0f3460 100%); border-radius: 12px; padding: 22px 28px; display: flex; justify-content: space-between; align-items: center; }
-            .balance-label { color: rgba(255,255,255,0.7); font-size: 13px; font-weight: 500; }
-            .balance-label span { display: block; color: #fff; font-size: 17px; font-weight: 700; margin-top: 2px; }
-            .balance-amount { font-size: 36px; font-weight: 800; color: #e2b96f; letter-spacing: -1px; }
-            .footer { background: #f8f9ff; border-top: 1px solid #e8eaf6; padding: 20px 48px; display: flex; justify-content: space-between; align-items: center; }
-            .footer-msg { font-size: 13px; font-style: italic; color: #6b7280; }
-            .footer-brand { font-size: 11px; color: #9ca3af; text-align: right; }
-            .footer-brand strong { display: block; color: #4b5563; }
-          </style>
-        </head>
-        <body>
-          <div class="banner">
-            <div class="banner-left">
-              <div class="logo-circle">
-                ${logoUrl ? `<img src="${logoUrl}" alt="logo"/>` : `<span class="logo-initials">${(hotel?.name || 'H').charAt(0).toUpperCase()}</span>`}
-              </div>
-              <div>
-                <div class="hotel-name">${hotel?.name || 'Hotel'}</div>
-                <div class="hotel-sub">
-                  ${hotel?.address || ''}
-                  ${hotel?.phone ? `<br/>📞 ${hotel.phone}${hotel?.secondaryPhone ? ' &nbsp;|&nbsp; ' + hotel.secondaryPhone : ''}` : ''}
-                  ${hotel?.gstNumber ? `<br/>GST: ${hotel.gstNumber}` : ''}
-                </div>
-              </div>
-            </div>
-            <div class="banner-right">
-              <div class="invoice-label">Tax Invoice</div>
-              <div class="invoice-number">#${bill.billNumber || 'N/A'}</div>
-              <div class="invoice-date">${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}</div>
-            </div>
-          </div>
-          <div class="accent-bar"></div>
-          <div class="content">
-            <div class="info-row">
-              <div class="info-card">
-                <div class="info-card-label">Guest</div>
-                <div class="info-card-value">${bill.guestName}</div>
-                ${(bill.roomNo || bill.roomNumber) ? `<div class="info-card-sub">Room No: <strong>${bill.roomNo || bill.roomNumber}</strong></div>` : ''}
-              </div>
-              <div class="info-card">
-                <div class="info-card-label">Check-In / Check-Out</div>
-                <div class="info-card-value">${bill.arrivalDate ? new Date(bill.arrivalDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}</div>
-                ${bill.departureDate ? `<div class="info-card-sub">Check-Out: <strong>${new Date(bill.departureDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</strong></div>` : ''}
-                ${stayDays ? `<div class="stay-badge">${stayDays} Night${stayDays > 1 ? 's' : ''}</div>` : ''}
-              </div>
-              <div class="info-card">
-                <div class="info-card-label">Bill Details</div>
-                <div class="info-card-value">Invoice #${bill.billNumber || 'N/A'}</div>
-                <div class="info-card-sub">Date: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}</div>
-              </div>
-            </div>
-            <div>
-              <div class="section-title">Charge Breakdown</div>
-              <table>
-                <thead><tr><th style="width:65%;text-align:left">Description</th><th>Amount (₹)</th></tr></thead>
-                <tbody>${printRows}</tbody>
-              </table>
-            </div>
-            <div class="balance-section">
-              <div class="balance-label">Amount Payable<span>Balance Due</span></div>
-              <div class="balance-amount">${printFinalTotal}</div>
-            </div>
-          </div>
-          <div class="footer">
-            <div class="footer-msg">🙏 Thank you for choosing ${hotel?.name || 'us'}. We look forward to welcoming you again!</div>
-            <div class="footer-brand"><strong>${hotel?.name || ''}</strong>${hotel?.gstNumber ? `GST: ${hotel.gstNumber}` : ''}</div>
-          </div>
-        </body>
-      </html>
-    `;
-
-    // Encode the print HTML safely - store in a data attribute to avoid JS string escaping issues
-    const b64Print = btoa(unescape(encodeURIComponent(printReadyHTML)));
-
-    const { rows, finalTotal } = buildBillTableHTML(bill);
-    const viewWindow = window.open('', '_blank');
-    viewWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Bill #${bill.billNumber || 'N/A'} — ${hotel?.name || 'Hotel'}</title>
-          <style>
-            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
-            * { box-sizing: border-box; margin: 0; padding: 0; }
-            body {
-              font-family: 'Inter', Arial, sans-serif;
-              background: #f0f2f5;
-              color: #1a1a2e;
-              min-height: 100vh;
-              padding: 32px 16px;
-            }
-            .page {
-              width: 210mm; max-width: 100%; margin: 0 auto;
-              background: #fff;
-              border-radius: 16px;
-              box-shadow: 0 20px 60px rgba(0,0,0,0.12);
-              overflow: hidden;
-              display: flex; flex-direction: column;
-            }
-            /* ── BANNER ── */
-            .banner {
-              background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%);
-              color: #fff; padding: 36px 48px 30px;
-              display: flex; justify-content: space-between; align-items: center;
-            }
-            .banner-left { display: flex; align-items: center; gap: 18px; }
-            .logo-circle {
-              width: 72px; height: 72px; border-radius: 50%;
-              background: rgba(255,255,255,0.15);
-              border: 2px solid rgba(255,255,255,0.3);
-              display: flex; align-items: center; justify-content: center;
-              overflow: hidden; flex-shrink: 0;
-            }
-            .logo-circle img { width: 100%; height: 100%; object-fit: contain; }
-            .logo-initials { font-size: 26px; font-weight: 700; color: #fff; }
-            .hotel-name { font-size: 26px; font-weight: 700; }
-            .hotel-sub  { font-size: 12px; color: rgba(255,255,255,0.7); margin-top: 4px; line-height: 1.7; }
-            .banner-right { text-align: right; }
-            .invoice-label { font-size: 11px; font-weight: 600; letter-spacing: 3px; color: rgba(255,255,255,0.5); text-transform: uppercase; margin-bottom: 6px; }
-            .invoice-number { font-size: 32px; font-weight: 700; color: #e2b96f; }
-            .invoice-date   { font-size: 12px; color: rgba(255,255,255,0.6); margin-top: 4px; }
-            /* ── GOLD BAR ── */
-            .accent-bar { height: 5px; background: linear-gradient(90deg, #e2b96f, #f5d58e, #e2b96f); }
-            /* ── CONTENT ── */
-            .content { padding: 36px 48px; display: flex; flex-direction: column; gap: 28px; }
-            /* ── INFO CARDS ── */
-            .info-row { display: flex; gap: 16px; }
-            .info-card {
-              flex: 1; background: #f8f9ff; border: 1px solid #e8eaf6;
-              border-radius: 10px; padding: 18px 20px;
-            }
-            .info-card-label { font-size: 10px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: #8892b0; margin-bottom: 10px; }
-            .info-card-value { font-size: 15px; font-weight: 600; color: #1a1a2e; line-height: 1.5; }
-            .info-card-sub   { font-size: 12px; color: #6b7280; margin-top: 3px; }
-            .stay-badge {
-              display: inline-block; background: #e2b96f; color: #1a1a2e;
-              font-size: 11px; font-weight: 700; padding: 3px 10px;
-              border-radius: 20px; margin-top: 6px;
-            }
-            /* ── TABLE ── */
-            .section-title { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #8892b0; margin-bottom: 12px; }
-            table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-            thead tr { background: linear-gradient(135deg, #1a1a2e, #0f3460); color: #fff; }
-            thead th { padding: 12px 16px; font-weight: 600; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; }
-            thead th:last-child { text-align: right; }
-            tbody tr { border-bottom: 1px solid #f0f0f8; }
-            tbody tr:nth-child(even) { background: #fafafa; }
-            tbody td { padding: 12px 16px; color: #374151; }
-            tbody td:last-child { text-align: right; font-weight: 500; }
-            tr.row-subtotal td { background: #f0f2ff; font-weight: 700; color: #1a1a2e; border-top: 2px solid #e8eaf6; }
-            tr.row-tax td { color: #4b5563; font-size: 13px; }
-            tr.row-total-tax td { background: #e8eaf6; font-weight: 700; color: #1a1a2e; }
-            tr.row-deduction td { color: #dc2626; font-style: italic; }
-            /* ── BALANCE ── */
-            .balance-section {
-              background: linear-gradient(135deg, #1a1a2e 0%, #0f3460 100%);
-              border-radius: 12px; padding: 22px 28px;
-              display: flex; justify-content: space-between; align-items: center;
-            }
-            .balance-label { color: rgba(255,255,255,0.7); font-size: 13px; font-weight: 500; }
-            .balance-label span { display: block; color: #fff; font-size: 17px; font-weight: 700; margin-top: 2px; }
-            .balance-amount { font-size: 36px; font-weight: 800; color: #e2b96f; letter-spacing: -1px; }
-            /* ── FOOTER ── */
-            .footer {
-              background: #f8f9ff; border-top: 1px solid #e8eaf6;
-              padding: 20px 48px; display: flex; justify-content: space-between; align-items: center;
-            }
-            .footer-msg { font-size: 13px; font-style: italic; color: #6b7280; }
-            .footer-brand { font-size: 11px; color: #9ca3af; text-align: right; }
-            .footer-brand strong { display: block; color: #4b5563; }
-            /* ── PRINT BUTTON ── */
-            #print-frame { display: none; position: fixed; }
-            .print-btn-wrap { width: 210mm; max-width: 100%; margin: 20px auto 40px; }
-            .print-btn {
-              display: flex; align-items: center; justify-content: center; gap: 10px;
-              width: 100%; padding: 16px;
-              background: linear-gradient(135deg, #1a1a2e, #0f3460);
-              color: #e2b96f; border: none; border-radius: 12px;
-              font-size: 15px; font-weight: 600; cursor: pointer; letter-spacing: 1px;
-              box-shadow: 0 4px 15px rgba(15,52,96,0.3);
-            }
-            .print-btn:hover { opacity: 0.88; }
-            @media print { .print-btn-wrap { display: none !important; } body { background: #fff; padding: 0; } .page { border-radius: 0; box-shadow: none; } }
-          </style>
-          <script>
-            function triggerPrint() {
-              var iframe = document.getElementById('print-frame');
-              var b64 = iframe.getAttribute('data-src');
-              var html = decodeURIComponent(escape(atob(b64)));
-              var blob = new Blob([html], {type: 'text/html'});
-              iframe.onload = function() {
-                iframe.contentWindow.focus();
-                iframe.contentWindow.print();
-              };
-              iframe.src = URL.createObjectURL(blob);
-            }
-          </script>
-        </head>
-        <body>
-          <iframe id="print-frame" data-src="${b64Print}"></iframe>
-          <div class="page">
-            <div class="banner">
-              <div class="banner-left">
-                <div class="logo-circle">
-                  ${logoUrl
-        ? `<img src="${logoUrl}" alt="logo"/>`
-        : `<span class="logo-initials">${(hotel?.name || 'H').charAt(0).toUpperCase()}</span>`
-      }
-                </div>
-                <div>
-                  <div class="hotel-name">${hotel?.name || 'Hotel'}</div>
-                  <div class="hotel-sub">
-                    ${hotel?.address || ''}
-                    ${hotel?.phone ? `<br/>📞 ${hotel.phone}${hotel?.secondaryPhone ? ' &nbsp;|&nbsp; ' + hotel.secondaryPhone : ''}` : ''}
-                    ${hotel?.gstNumber ? `<br/>GST: ${hotel.gstNumber}` : ''}
-                  </div>
-                </div>
-              </div>
-              <div class="banner-right">
-                <div class="invoice-label">Tax Invoice</div>
-                <div class="invoice-number">#${bill.billNumber || 'N/A'}</div>
-                <div class="invoice-date">${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}</div>
-              </div>
-            </div>
-            <div class="accent-bar"></div>
-            <div class="content">
-              <div class="info-row">
-                <div class="info-card">
-                  <div class="info-card-label">Guest</div>
-                  <div class="info-card-value">${bill.guestName}</div>
-                  ${(bill.roomNo || bill.roomNumber) ? `<div class="info-card-sub">Room No: <strong>${bill.roomNo || bill.roomNumber}</strong></div>` : ''}
-                </div>
-                <div class="info-card">
-                  <div class="info-card-label">Check-In / Check-Out</div>
-                  <div class="info-card-value">${bill.arrivalDate ? new Date(bill.arrivalDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}</div>
-                  ${bill.departureDate ? `<div class="info-card-sub">Check-Out: <strong>${new Date(bill.departureDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</strong></div>` : ''}
-                  ${stayDays ? `<div class="stay-badge">${stayDays} Night${stayDays > 1 ? 's' : ''}</div>` : ''}
-                </div>
-                <div class="info-card">
-                  <div class="info-card-label">Bill Details</div>
-                  <div class="info-card-value">Invoice #${bill.billNumber || 'N/A'}</div>
-                  <div class="info-card-sub">Date: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}</div>
-                </div>
-              </div>
-              <div>
-                <div class="section-title">Charge Breakdown</div>
-                <table>
-                  <thead>
-                    <tr>
-                      <th style="width:65%;text-align:left">Description</th>
-                      <th>Amount (₹)</th>
-                    </tr>
-                  </thead>
-                  <tbody>${rows}</tbody>
-                </table>
-              </div>
-              <div class="balance-section">
-                <div class="balance-label">
-                  Amount Payable
-                  <span>Balance Due</span>
-                </div>
-                <div class="balance-amount">${finalTotal}</div>
-              </div>
-            </div>
-            <div class="footer">
-              <div class="footer-msg">🙏 Thank you for choosing ${hotel?.name || 'us'}. We look forward to welcoming you again!</div>
-              <div class="footer-brand">
-                <strong>${hotel?.name || ''}</strong>
-                ${hotel?.gstNumber ? `GST: ${hotel.gstNumber}` : ''}
-              </div>
-            </div>
-          </div>
-          <div class="print-btn-wrap">
-            <button class="print-btn" onclick="triggerPrint()">
-              🖨️ &nbsp; Print this Bill
-            </button>
-          </div>
-        </body>
-      </html>
-    `);
-    viewWindow.document.close();
+    // Trigger print dialog only once when content is loaded
+    printWindow.onload = () => {
+      setTimeout(() => {
+        printWindow.print();
+        // Optional: close window after printing
+        printWindow.onafterprint = function() {
+          printWindow.close();
+        };
+      }, 500);
+    };
   };
 
   const openEditBill = (bill) => {
@@ -1012,15 +684,14 @@ const HotelDashboard = () => {
     return (
       <div style={{ padding: '16px' }}>
         <div style={{
-          background: '#fff', borderRadius: '14px',
+          borderRadius: '14px',
           boxShadow: '0 8px 32px rgba(0,0,0,0.10)', overflow: 'hidden',
           fontFamily: 'Inter, Arial, sans-serif', fontSize: '13px', color: '#1a1a2e'
         }}>
 
           {/* ── BANNER ── */}
           <div style={{
-            background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%)',
-            color: '#fff', padding: '22px 28px',
+            padding: '22px 28px',
             display: 'flex', justifyContent: 'space-between', alignItems: 'center'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
@@ -1033,7 +704,7 @@ const HotelDashboard = () => {
               }}>
                 {logoUrl
                   ? <img src={logoUrl} alt="logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} onError={(e) => e.target.style.display = 'none'} />
-                  : <span style={{ fontSize: '20px', fontWeight: 700, color: '#fff' }}>
+                  : <span style={{ fontSize: '20px', fontWeight: 700}}>
                     {(hotel?.name || 'H').charAt(0).toUpperCase()}
                   </span>
                 }
@@ -1101,7 +772,7 @@ const HotelDashboard = () => {
               <div style={{ fontSize: '9px', fontWeight: 700, letterSpacing: '2px', textTransform: 'uppercase', color: '#8892b0', marginBottom: '8px' }}>Charge Breakdown</div>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
                 <thead>
-                  <tr style={{ background: 'linear-gradient(135deg, #1a1a2e, #0f3460)', color: '#fff' }}>
+                  <tr>
                     <th style={{ padding: '9px 12px', textAlign: 'left', fontSize: '10px', letterSpacing: '1px', textTransform: 'uppercase', fontWeight: 600, width: '65%' }}>Description</th>
                     <th style={{ padding: '9px 12px', textAlign: 'right', fontSize: '10px', letterSpacing: '1px', textTransform: 'uppercase', fontWeight: 600 }}>Amount (₹)</th>
                   </tr>
@@ -1157,13 +828,12 @@ const HotelDashboard = () => {
 
             {/* Balance Due */}
             <div style={{
-              background: 'linear-gradient(135deg, #1a1a2e 0%, #0f3460 100%)',
               borderRadius: '10px', padding: '16px 20px',
               display: 'flex', justifyContent: 'space-between', alignItems: 'center'
             }}>
               <div>
-                <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: '11px' }}>Amount Payable</div>
-                <div style={{ color: '#fff', fontSize: '14px', fontWeight: 700, marginTop: '2px' }}>Balance Due</div>
+                <div style={{ fontSize: '11px' }}>Amount Payable</div>
+                <div style={{ fontSize: '14px', fontWeight: 700, marginTop: '2px' }}>Balance Due</div>
               </div>
               <div style={{ fontSize: '28px', fontWeight: 800, color: '#e2b96f', letterSpacing: '-0.5px' }}>{fmt(finalTotal)}</div>
             </div>
@@ -1482,7 +1152,7 @@ const HotelDashboard = () => {
                     </div>
                     
                     <div>
-                      <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Company/Organization Name (Optional)</label>
+                      <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Company/Organization Name </label>
                       <input
                         type="text"
                         placeholder="Enter company/organization name"
@@ -1493,9 +1163,9 @@ const HotelDashboard = () => {
                     </div>
 
                     <div>
-                      <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Room Number</label>
+                      <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Room Number *</label>
                       <input
-                        type="text"
+                        type="number"
                         placeholder="Enter room number"
                         value={newBill.roomNo}
                         onChange={(e) => setNewBill({ ...newBill, roomNo: e.target.value })}
@@ -1505,7 +1175,7 @@ const HotelDashboard = () => {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                       <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Arrival Date</label>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Arrival Date *</label>
                         <input
                           type="date"
                           value={newBill.arrivalDate}
@@ -1515,7 +1185,7 @@ const HotelDashboard = () => {
                       </div>
 
                       <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Departure Date</label>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Departure Date *</label>
                         <input
                           type="date"
                           value={newBill.departureDate}
@@ -1538,7 +1208,7 @@ const HotelDashboard = () => {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                       <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Extra Charges (Optional)</label>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Extra Charges </label>
                         <input
                           type="number"
                           placeholder="0"
@@ -1564,6 +1234,7 @@ const HotelDashboard = () => {
                       <div>
                         <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">CGST (%)</label>
                         <select
+                          disabled
                           value={newBill.cgst}
                           onChange={(e) => setNewBill({ ...newBill, cgst: parseFloat(e.target.value) })}
                           className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
@@ -1578,6 +1249,7 @@ const HotelDashboard = () => {
                       <div>
                         <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">SGST (%)</label>
                         <select
+                          disabled
                           value={newBill.sgst}
                           onChange={(e) => setNewBill({ ...newBill, sgst: parseFloat(e.target.value) })}
                           className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
@@ -1592,7 +1264,7 @@ const HotelDashboard = () => {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                       <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Discount (Optional)</label>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Discount </label>
                         <input
                           type="number"
                           placeholder="0"
@@ -1603,7 +1275,7 @@ const HotelDashboard = () => {
                       </div>
 
                       <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Advance (Optional)</label>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Advance </label>
                         <input
                           type="number"
                           placeholder="0"
@@ -1614,26 +1286,28 @@ const HotelDashboard = () => {
                       </div>
                     </div>
 
-                    {/* Mobile Preview Button */}
-                    <div className="sm:hidden">
-                      <button
-                        onClick={() => viewBillModern(newBill)}
-                        className="w-full bg-blue-600 text-white py-2 px-4 rounded-md hover:bg-blue-700 transition-colors duration-200 font-medium mb-3"
-                      >
-                        <svg className="w-4 h-4 mr-2 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                        </svg>
-                        Preview Bill
-                      </button>
-                    </div>
-
                     <button
                       onClick={createBill}
-                      className="w-full bg-green-600 text-white py-2 px-4 rounded-md hover:bg-green-700 transition-colors duration-200 font-medium"
+                      className="w-full bg-green-600 text-white py-2 px-4 rounded-md hover:bg-green-700 transition-colors duration-200 font-medium flex items-center justify-center disabled:opacity-50"
+                      disabled={isCreatingBill}
                       style={{ backgroundColor: '#16a34a', color: 'white' }}
                     >
-                      Generate Bill
+                      {isCreatingBill ? (
+                        <>
+                          <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8 8 0 018 8 8 0 01-8 8z"></path>
+                          </svg>
+                          Creating Bill...
+                        </>
+                      ) : (
+                        <>
+                          <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                          </svg>
+                          Generate Bill
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>
