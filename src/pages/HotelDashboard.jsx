@@ -1,11 +1,24 @@
 import { useEffect, useState } from "react";
+import { useSelector, useDispatch } from "react-redux";
 import api from "../api/axios";
 import { useNavigate } from "react-router-dom";
+import { setHotelData, setBillsData, setFilters, clearDashboard } from "../redux/slices/dashboardSlice";
 
 const HotelDashboard = () => {
-  const [bills, setBills] = useState([]);
-  const [hotel, setHotel] = useState(null);
-  const [userRole, setUserRole] = useState('');
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
+
+  const {
+    hotel,
+    userRole,
+    bills,
+    currentPage,
+    totalPages,
+    totalBills,
+    billsPerPage,
+    arrivalDateFilter
+  } = useSelector((state) => state.dashboard);
+
   const [toast, setToast] = useState({ message: '', type: '', visible: false });
   const [newBill, setNewBill] = useState({
     guestName: "",
@@ -22,19 +35,14 @@ const HotelDashboard = () => {
     totalAmount: "",
     companyName: ""
   });
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedBill, setSelectedBill] = useState(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingBill, setEditingBill] = useState(null);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalBills, setTotalBills] = useState(0);
-  const [billsPerPage] = useState(10);
-  const [arrivalDateFilter, setArrivalDateFilter] = useState("");
   const [isLoadingBills, setIsLoadingBills] = useState(false);
   const [isCreatingBill, setIsCreatingBill] = useState(false);
-  const navigate = useNavigate();
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type, visible: true });
@@ -54,7 +62,7 @@ const HotelDashboard = () => {
   const fetchHotelDetails = async () => {
     try {
       const token = localStorage.getItem("token");
-      
+
       if (!token) {
         console.error("No token found, redirecting to login");
         navigate("/login");
@@ -63,22 +71,24 @@ const HotelDashboard = () => {
 
       try {
         const res = await api.get("/hotel/details");
-        setHotel(res.data.data);
+        dispatch(setHotelData(res.data.data));
         localStorage.setItem("hotelName", res.data.data.name);
-        setUserRole(res.data.data.role || 'hotel');
       } catch (apiErr) {
         console.error("Failed to fetch hotel details from API:", apiErr);
         if (apiErr.response?.status === 401) {
-          // Token expired or invalid, redirect to login
           localStorage.removeItem("token");
+          sessionStorage.removeItem("cachedHotelDetails");
+          dispatch(clearDashboard());
           navigate("/login");
-        } else {
-          setHotel({ name: "Hotel" });
+        } else if (!hotel) {
+          dispatch(setHotelData({ name: "Hotel" }));
         }
       }
     } catch (err) {
       console.error("Failed to fetch hotel details:", err);
-      setHotel({ name: "Hotel" });
+      if (!hotel) {
+        dispatch(setHotelData({ name: "Hotel" }));
+      }
     }
   };
 
@@ -88,28 +98,37 @@ const HotelDashboard = () => {
       const url = `/bills?page=${page}&limit=${billsPerPage}${arrivalDate ? `&arrivalDate=${arrivalDate}` : ''}`;
       const res = await api.get(url);
 
+      let fetchedBills = [];
+      let newTotalPages = 1;
+      let newCurrentPage = page;
+      let newTotalBills = 0;
+
       if (res.data && res.data.bills && Array.isArray(res.data.bills)) {
-        setBills(res.data.bills);
-        setTotalPages(res.data.pagination?.totalPages || 1);
-        setCurrentPage(res.data.pagination?.currentPage || page);
-        setTotalBills(res.data.pagination?.totalBills || res.data.bills.length);
+        fetchedBills = res.data.bills;
+        newTotalPages = res.data.pagination?.totalPages || 1;
+        newCurrentPage = res.data.pagination?.currentPage || page;
+        newTotalBills = res.data.pagination?.totalBills || res.data.bills.length;
       } else if (Array.isArray(res.data)) {
-        setBills(res.data);
-        setTotalPages(1);
-        setCurrentPage(page);
-        setTotalBills(res.data.length);
-      } else {
-        setBills([]);
-        setTotalPages(1);
-        setCurrentPage(page);
-        setTotalBills(0);
+        fetchedBills = res.data;
+        newTotalPages = 1;
+        newCurrentPage = page;
+        newTotalBills = res.data.length;
       }
+
+      dispatch(setBillsData({
+        bills: fetchedBills,
+        pagination: {
+          totalPages: newTotalPages,
+          currentPage: newCurrentPage,
+          totalBills: newTotalBills
+        }
+      }));
     } catch (err) {
       console.error("Failed to fetch bills:", err);
-      setBills([]);
-      setTotalPages(1);
-      setCurrentPage(page);
-      setTotalBills(0);
+      dispatch(setBillsData({
+        bills: [],
+        pagination: { totalPages: 1, currentPage: page, totalBills: 0 }
+      }));
     } finally {
       setIsLoadingBills(false);
     }
@@ -243,14 +262,13 @@ const HotelDashboard = () => {
     }
   };
 
-  const viewBillDetails = (bill) => {
-    setSelectedBill(bill);
-    setIsModalOpen(true);
-  };
+
 
   const handleLogout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("hotelName");
+    sessionStorage.removeItem("cachedHotelDetails");
+    dispatch(clearDashboard());
     navigate("/login");
   };
 
@@ -504,7 +522,7 @@ const HotelDashboard = () => {
       setTimeout(() => {
         printWindow.print();
         // Optional: close window after printing
-        printWindow.onafterprint = function() {
+        printWindow.onafterprint = function () {
           printWindow.close();
         };
       }, 500);
@@ -545,6 +563,7 @@ const HotelDashboard = () => {
   };
 
   const handlePageChange = (page) => {
+    dispatch(setFilters({ currentPage: page }));
     fetchBills(page);
   };
 
@@ -704,7 +723,7 @@ const HotelDashboard = () => {
               }}>
                 {logoUrl
                   ? <img src={logoUrl} alt="logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} onError={(e) => e.target.style.display = 'none'} />
-                  : <span style={{ fontSize: '20px', fontWeight: 700}}>
+                  : <span style={{ fontSize: '20px', fontWeight: 700 }}>
                     {(hotel?.name || 'H').charAt(0).toUpperCase()}
                   </span>
                 }
@@ -868,7 +887,7 @@ const HotelDashboard = () => {
           <div className="flex flex-col sm:flex-row justify-between items-center py-3 sm:py-0 sm:h-16 gap-3">
             <div className="flex items-center w-full sm:w-auto">
               <div className="flex items-center mr-3 sm:mr-4">
-                <img 
+                <img
                   src={`/${hotel?.username || 'estay'}.png`}
                   alt="Hotel Logo"
                   className="h-8 w-8 sm:h-10 sm:w-10 rounded-lg object-cover border-2 border-gray-200"
@@ -939,12 +958,12 @@ const HotelDashboard = () => {
                 </svg>
                 <span className="truncate">Recent Bills</span>
               </h2>
-              
+
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full sm:w-auto">
                 <span className="text-xs sm:text-sm text-gray-500 order-first sm:order-none">
                   Page {currentPage} of {totalPages} ({totalBills} total bills)
                 </span>
-                
+
                 <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full sm:w-auto">
                   <div className="flex items-center w-full sm:w-auto">
                     <label htmlFor="arrivalDateFilter" className="mr-2 text-xs sm:text-sm font-medium text-gray-700 whitespace-nowrap">Filter:</label>
@@ -953,7 +972,7 @@ const HotelDashboard = () => {
                       type="date"
                       value={arrivalDateFilter}
                       onChange={(e) => {
-                        setArrivalDateFilter(e.target.value);
+                        dispatch(setFilters({ arrivalDateFilter: e.target.value }));
                         fetchBills(1, e.target.value);
                       }}
                       className="border border-gray-300 rounded-md px-2 sm:px-3 py-1.5 text-xs sm:text-sm focus:ring-blue-500 focus:border-blue-500 outline-none w-full sm:w-auto"
@@ -961,7 +980,7 @@ const HotelDashboard = () => {
                     {arrivalDateFilter && (
                       <button
                         onClick={() => {
-                          setArrivalDateFilter("");
+                          dispatch(setFilters({ arrivalDateFilter: "" }));
                           fetchBills(1, "");
                         }}
                         className="ml-2 text-gray-400 hover:text-red-500 transition-colors"
@@ -990,7 +1009,7 @@ const HotelDashboard = () => {
           </div>
 
           <div className="p-4 sm:p-6">
-            {isLoadingBills ? (
+            {isLoadingBills && bills.length === 0 ? (
               <div className="flex justify-center items-center py-8 sm:py-12">
                 <div className="flex flex-col items-center gap-4">
                   <div className="animate-spin rounded-full h-10 w-10 sm:h-12 sm:w-12 border-b-2 border-gray-200 border-t-blue-600"></div>
@@ -1007,7 +1026,7 @@ const HotelDashboard = () => {
               </div>
             ) : (
               <>
-                <div className="space-y-3 sm:space-y-4">
+                <div className={`space-y-3 sm:space-y-4 transition-opacity duration-200 ${isLoadingBills ? 'opacity-50 pointer-events-none cursor-wait' : ''}`}>
                   {bills.map((bill) => (
                     <div key={bill._id} className="border border-gray-200 rounded-lg p-3 sm:p-4 hover:shadow-md transition-shadow duration-200">
                       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-start gap-3">
@@ -1150,7 +1169,7 @@ const HotelDashboard = () => {
                         className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
                       />
                     </div>
-                    
+
                     <div>
                       <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Company/Organization Name </label>
                       <input
@@ -1647,15 +1666,14 @@ const HotelDashboard = () => {
           </div>
         </div>
       )}
-      
+
       {/* Custom Toast Notification */}
       {toast.visible && (
         <div
-          className={`fixed top-4 right-4 z-50 p-4 rounded-lg shadow-lg transform transition-all duration-300 ${
-            toast.type === 'success' 
-              ? 'bg-green-500 text-white' 
+          className={`fixed top-4 right-4 z-50 p-4 rounded-lg shadow-lg transform transition-all duration-300 ${toast.type === 'success'
+              ? 'bg-green-500 text-white'
               : 'bg-red-500 text-white'
-          }`}
+            }`}
           style={{
             animation: 'slideIn 0.3s ease-out'
           }}
@@ -1674,7 +1692,7 @@ const HotelDashboard = () => {
           </div>
         </div>
       )}
-      
+
       <style jsx="true">{`
         @keyframes slideIn {
           from {
