@@ -33,7 +33,9 @@ const HotelDashboard = () => {
     discount: "",
     advance: "",
     totalAmount: "",
-    companyName: ""
+    companyName: "",
+    thirdParty: "",
+    mealPlan: ""
   });
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -243,7 +245,9 @@ const HotelDashboard = () => {
         discount: "",
         advance: "",
         totalAmount: "",
-        companyName: ""
+        companyName: "",
+        thirdParty: "",
+        mealPlan: ""
       });
       setShowCreateForm(false);
     } catch (error) {
@@ -461,6 +465,8 @@ const HotelDashboard = () => {
                 <div class="info-card-label">Guest</div>
                 <div class="info-card-value">${bill.guestName}</div>
                 ${(bill.roomNo || bill.roomNumber) ? `<div class="info-card-sub">Room No: <strong>${bill.roomNo || bill.roomNumber}</strong></div>` : ''}
+                ${bill.thirdParty ? `<div class="info-card-sub">Booking: <strong>${bill.thirdParty}</strong></div>` : ''}
+                ${bill.mealPlan ? `<div class="info-card-sub">Meal Plan: <strong>${bill.mealPlan}</strong></div>` : ''}
               </div>
 
               <div class="info-card">
@@ -535,13 +541,14 @@ const HotelDashboard = () => {
   };
 
   const saveEditBill = async () => {
-    if (!editingBill.guestName || !editingBill.roomRent) {
-      alert("Please fill in all required fields");
+    if (!editingBill.guestName || !editingBill.roomRent || !editingBill.billNumber) {
+      alert("Please fill in all required fields (Guest Name, Room Rent, and Invoice Number)");
       return;
     }
     const calculated = calculateTotalAmount(editingBill);
     const billToUpdate = {
       ...editingBill,
+      billNumber: parseInt(editingBill.billNumber) || 0,
       roomRent: parseFloat(editingBill.roomRent) || 0,
       extraCharges: parseFloat(editingBill.extraCharges) || 0,
       miscellaneous: parseFloat(editingBill.miscellaneous) || 0,
@@ -555,6 +562,7 @@ const HotelDashboard = () => {
     setIsEditModalOpen(false);
     setEditingBill(null);
     fetchBills(currentPage);
+    fetchHotelDetails();
   };
 
   const closeModal = () => {
@@ -757,7 +765,9 @@ const HotelDashboard = () => {
                 <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '2px', textTransform: 'uppercase', color: '#8892b0', marginBottom: '6px' }}>Guest</div>
                 <div style={{ fontSize: '13px', fontWeight: 600 }}>{bill.guestName || <span style={{ color: '#aaa' }}>Guest Name</span>}</div>
                 {bill.companyName && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>Company: <strong>{bill.companyName}</strong></div>}
-                {bill.roomNo && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>Room: <strong>{bill.roomNo}</strong></div>}
+                {(bill.roomNo || bill.roomNumber) && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>Room: <strong>{bill.roomNo || bill.roomNumber}</strong></div>}
+                {bill.thirdParty && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>Booking: <strong>{bill.thirdParty}</strong></div>}
+                {bill.mealPlan && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>Meal Plan: <strong>{bill.mealPlan}</strong></div>}
               </div>
 
               {/* Stay Card */}
@@ -895,7 +905,7 @@ const HotelDashboard = () => {
               </div>
               <div className="min-w-0 flex-1">
                 <h1 className="text-lg sm:text-2xl font-bold text-gray-900 truncate">
-                  Hi {hotel?.name || 'Hotel'} team,
+                  Hi {hotel?.name || 'Hotel'} Team,
                 </h1>
                 <h2 className="text-xs sm:text-sm text-gray-500">Welcome to your dashboard</h2>
               </div>
@@ -1064,7 +1074,6 @@ const HotelDashboard = () => {
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
                             </svg>
                             <span className="hidden sm:inline">Print</span>
-                            <span className="sm:hidden">🖨</span>
                           </button>
                           {userRole === 'admin' && (
                             <button
@@ -1075,7 +1084,6 @@ const HotelDashboard = () => {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                               </svg>
                               <span className="hidden sm:inline">Edit</span>
-                              <span className="sm:hidden">✏</span>
                             </button>
                           )}
                           {userRole === 'admin' && (
@@ -1087,7 +1095,6 @@ const HotelDashboard = () => {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                               </svg>
                               <span className="hidden sm:inline">Delete</span>
-                              <span className="sm:hidden">🗑</span>
                             </button>
                           )}
                         </div>
@@ -1184,7 +1191,7 @@ const HotelDashboard = () => {
                     <div>
                       <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Room Number *</label>
                       <input
-                        type="number"
+                        type="text"
                         placeholder="Enter room number"
                         value={newBill.roomNo}
                         onChange={(e) => setNewBill({ ...newBill, roomNo: e.target.value })}
@@ -1214,10 +1221,42 @@ const HotelDashboard = () => {
                       </div>
                     </div>
 
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                      <div>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Third Party Booking (If any)</label>
+                        <select
+                          value={newBill.thirdParty}
+                          onChange={(e) => setNewBill({ ...newBill, thirdParty: e.target.value })}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
+                        >
+                          <option value="">None / Direct</option>
+                          <option value="MMT">MMT</option>
+                          <option value="Goibibo">Goibibo</option>
+                          <option value="Cleartrip">Cleartrip</option>
+                          <option value="Agoda">Agoda</option>
+                          <option value="Others">Others</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Meal Plan</label>
+                        <select
+                          value={newBill.mealPlan}
+                          onChange={(e) => setNewBill({ ...newBill, mealPlan: e.target.value })}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
+                        >
+                          <option value="">None</option>
+                          <option value="MAP">MAP (Modified American Plan)</option>
+                          <option value="CP">CP (Continental Plan)</option>
+                          <option value="AP">AP (American Plan)</option>
+                        </select>
+                      </div>
+                    </div>
+
                     <div>
                       <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Room Rent *</label>
                       <input
-                        type="number"
+                        type="text"
                         placeholder="Enter room rent"
                         value={newBill.roomRent}
                         onChange={(e) => setNewBill({ ...newBill, roomRent: e.target.value })}
@@ -1424,10 +1463,26 @@ const HotelDashboard = () => {
                     <p className="text-2xl font-bold text-green-600">₹{parseFloat(selectedBill.totalAmount).toFixed(2)}</p>
                   </div>
 
-                  {selectedBill.roomNumber && (
+                  {(selectedBill.roomNo || selectedBill.roomNumber) && (
                     <div>
                       <p className="text-sm text-gray-500">Room Number</p>
-                      <p className="text-lg font-medium text-gray-900">{selectedBill.roomNumber}</p>
+                      <p className="text-lg font-medium text-gray-900">{selectedBill.roomNo || selectedBill.roomNumber}</p>
+                    </div>
+                  )}
+
+                  {selectedBill.thirdParty && (
+                    <div>
+                      <p className="text-sm text-gray-500">Third Party Booking</p>
+                      <p className="text-lg font-medium text-gray-900">{selectedBill.thirdParty}</p>
+                    </div>
+                  )}
+
+                  {selectedBill.mealPlan && (
+                    <div>
+                      <p className="text-sm text-gray-500">Meal Plan</p>
+                      <p className="text-lg font-medium text-gray-900">
+                        {selectedBill.mealPlan === 'MAP' ? 'MAP (Modified American Plan)' : selectedBill.mealPlan === 'CP' ? 'CP (Continental Plan)' : 'AP (American Plan)'}
+                      </p>
                     </div>
                   )}
 
@@ -1540,6 +1595,14 @@ const HotelDashboard = () => {
             <div className="p-6 space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Invoice Number *</label>
+                  <input type="number" value={editingBill.billNumber || ''}
+                    onChange={(e) => setEditingBill({ ...editingBill, billNumber: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  />
+                </div>
+
+                <div className="col-span-2">
                   <label className="block text-sm font-medium text-gray-700 mb-1">Guest Name *</label>
                   <input type="text" value={editingBill.guestName}
                     onChange={(e) => setEditingBill({ ...editingBill, guestName: e.target.value })}
@@ -1561,6 +1624,34 @@ const HotelDashboard = () => {
                     onChange={(e) => setEditingBill({ ...editingBill, roomRent: e.target.value })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
                   />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Third Party Booking (If any)</label>
+                  <select value={editingBill.thirdParty || ''}
+                    onChange={(e) => setEditingBill({ ...editingBill, thirdParty: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  >
+                    <option value="">None / Direct</option>
+                    <option value="MMT">MMT</option>
+                    <option value="Goibibo">Goibibo</option>
+                    <option value="Cleartrip">Cleartrip</option>
+                    <option value="Agoda">Agoda</option>
+                    <option value="Others">Others</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Meal Plan</label>
+                  <select value={editingBill.mealPlan || ''}
+                    onChange={(e) => setEditingBill({ ...editingBill, mealPlan: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  >
+                    <option value="">None</option>
+                    <option value="MAP">MAP (Modified American Plan)</option>
+                    <option value="CP">CP (Continental Plan)</option>
+                    <option value="AP">AP (American Plan)</option>
+                  </select>
                 </div>
 
                 <div>
@@ -1671,8 +1762,8 @@ const HotelDashboard = () => {
       {toast.visible && (
         <div
           className={`fixed top-4 right-4 z-50 p-4 rounded-lg shadow-lg transform transition-all duration-300 ${toast.type === 'success'
-              ? 'bg-green-500 text-white'
-              : 'bg-red-500 text-white'
+            ? 'bg-green-500 text-white'
+            : 'bg-red-500 text-white'
             }`}
           style={{
             animation: 'slideIn 0.3s ease-out'
