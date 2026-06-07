@@ -34,6 +34,7 @@ const HotelDashboard = () => {
     advance: "",
     totalAmount: "",
     companyName: "",
+    companyGstNumber: "",
     thirdParty: "",
     mealPlan: ""
   });
@@ -246,6 +247,7 @@ const HotelDashboard = () => {
         advance: "",
         totalAmount: "",
         companyName: "",
+        companyGstNumber: "",
         thirdParty: "",
         mealPlan: ""
       });
@@ -464,6 +466,8 @@ const HotelDashboard = () => {
               <div class="info-card">
                 <div class="info-card-label">Guest</div>
                 <div class="info-card-value">${bill.guestName}</div>
+                ${bill.companyName ? `<div class="info-card-sub">Company: <strong>${bill.companyName}</strong></div>` : ''}
+                ${bill.companyGstNumber ? `<div class="info-card-sub">Company GST: <strong>${bill.companyGstNumber}</strong></div>` : ''}
                 ${(bill.roomNo || bill.roomNumber) ? `<div class="info-card-sub">Room No: <strong>${bill.roomNo || bill.roomNumber}</strong></div>` : ''}
                 ${bill.thirdParty ? `<div class="info-card-sub">Booking: <strong>${bill.thirdParty}</strong></div>` : ''}
                 ${bill.mealPlan ? `<div class="info-card-sub">Meal Plan: <strong>${bill.mealPlan}</strong></div>` : ''}
@@ -765,6 +769,7 @@ const HotelDashboard = () => {
                 <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '2px', textTransform: 'uppercase', color: '#8892b0', marginBottom: '6px' }}>Guest</div>
                 <div style={{ fontSize: '13px', fontWeight: 600 }}>{bill.guestName || <span style={{ color: '#aaa' }}>Guest Name</span>}</div>
                 {bill.companyName && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>Company: <strong>{bill.companyName}</strong></div>}
+                {bill.companyGstNumber && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>Company GST: <strong>{bill.companyGstNumber}</strong></div>}
                 {(bill.roomNo || bill.roomNumber) && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>Room: <strong>{bill.roomNo || bill.roomNumber}</strong></div>}
                 {bill.thirdParty && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>Booking: <strong>{bill.thirdParty}</strong></div>}
                 {bill.mealPlan && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>Meal Plan: <strong>{bill.mealPlan}</strong></div>}
@@ -1189,6 +1194,17 @@ const HotelDashboard = () => {
                     </div>
 
                     <div>
+                      <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Company GST Number </label>
+                      <input
+                        type="text"
+                        placeholder="Enter company GST number"
+                        value={newBill.companyGstNumber || ''}
+                        onChange={(e) => setNewBill({ ...newBill, companyGstNumber: e.target.value })}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
+                      />
+                    </div>
+
+                    <div>
                       <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Room Number *</label>
                       <input
                         type="text"
@@ -1420,6 +1436,13 @@ const HotelDashboard = () => {
                     </div>
                   )}
 
+                  {selectedBill.companyGstNumber && (
+                    <div>
+                      <p className="text-sm text-gray-500">Company GST Number</p>
+                      <p className="text-lg font-medium text-gray-900">{selectedBill.companyGstNumber}</p>
+                    </div>
+                  )}
+
                   <div>
                     <p className="text-sm text-gray-500">Room Rent</p>
                     <p className="text-lg font-medium text-gray-900">₹{parseFloat(selectedBill.roomRent || 0).toFixed(2)}</p>
@@ -1544,7 +1567,8 @@ const HotelDashboard = () => {
                   <div className="mb-4">
                     <p className="text-sm text-gray-600">Guest Details:</p>
                     <p className="font-medium">{selectedBill.guestName || 'Guest Name'}</p>
-                    {selectedBill.companyName && <p className="text-sm">Company: {selectedBill.companyName}</p>}
+                     {selectedBill.companyName && <p className="text-sm">Company: {selectedBill.companyName}</p>}
+                    {selectedBill.companyGstNumber && <p className="text-sm">Company GST: {selectedBill.companyGstNumber}</p>}
                     {(selectedBill.roomNo || selectedBill.roomNumber) && (
                       <p className="text-sm">Room: {selectedBill.roomNo || selectedBill.roomNumber}</p>
                     )}
@@ -1606,6 +1630,22 @@ const HotelDashboard = () => {
                   <label className="block text-sm font-medium text-gray-700 mb-1">Guest Name *</label>
                   <input type="text" value={editingBill.guestName}
                     onChange={(e) => setEditingBill({ ...editingBill, guestName: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Company/Organization Name</label>
+                  <input type="text" value={editingBill.companyName || ''}
+                    onChange={(e) => setEditingBill({ ...editingBill, companyName: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Company GST Number</label>
+                  <input type="text" value={editingBill.companyGstNumber || ''}
+                    onChange={(e) => setEditingBill({ ...editingBill, companyGstNumber: e.target.value })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
                   />
                 </div>
