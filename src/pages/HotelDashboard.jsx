@@ -36,7 +36,8 @@ const HotelDashboard = () => {
     companyName: "",
     companyGstNumber: "",
     thirdParty: "",
-    mealPlan: ""
+    mealPlan: "",
+    paymentMethod: 1
   });
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -55,11 +56,41 @@ const HotelDashboard = () => {
   };
 
   const formatDate = (date) => {
+    if (!date) return '';
     const d = new Date(date);
+    if (isNaN(d.getTime())) return '';
     const day = String(d.getDate()).padStart(2, '0');
     const month = String(d.getMonth() + 1).padStart(2, '0');
     const year = d.getFullYear();
-    return `${day}/${month}/${year}`;
+    const hours = d.getHours();
+    const minutes = String(d.getMinutes()).padStart(2, '0');
+    const ampm = hours >= 12 ? 'PM' : 'AM';
+    const formattedHours = hours % 12 || 12;
+    const timeStr = `${String(formattedHours).padStart(2, '0')}:${minutes} ${ampm}`;
+    return `${day}/${month}/${year} ${timeStr}`;
+  };
+
+  const toLocalDatetimeString = (dateInput) => {
+    if (!dateInput) return '';
+    const d = new Date(dateInput);
+    if (isNaN(d.getTime())) return '';
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const hours = String(d.getHours()).padStart(2, '0');
+    const minutes = String(d.getMinutes()).padStart(2, '0');
+    return `${year}-${month}-${day}T${hours}:${minutes}`;
+  };
+
+  const getPaymentMethodName = (methodNum) => {
+    const methods = {
+      1: 'Cash',
+      2: 'Card',
+      3: 'UPI',
+      4: 'Bank Transfer',
+      5: 'Other'
+    };
+    return methods[methodNum] || 'Cash';
   };
 
   const fetchHotelDetails = async () => {
@@ -249,7 +280,8 @@ const HotelDashboard = () => {
         companyName: "",
         companyGstNumber: "",
         thirdParty: "",
-        mealPlan: ""
+        mealPlan: "",
+        paymentMethod: 1
       });
       setShowCreateForm(false);
     } catch (error) {
@@ -471,12 +503,13 @@ const HotelDashboard = () => {
                 ${(bill.roomNo || bill.roomNumber) ? `<div class="info-card-sub">Room No: <strong>${bill.roomNo || bill.roomNumber}</strong></div>` : ''}
                 ${bill.thirdParty ? `<div class="info-card-sub">Booking: <strong>${bill.thirdParty}</strong></div>` : ''}
                 ${bill.mealPlan ? `<div class="info-card-sub">Meal Plan: <strong>${bill.mealPlan}</strong></div>` : ''}
+                ${bill.paymentMethod ? `<div class="info-card-sub">Payment Method: <strong>${getPaymentMethodName(bill.paymentMethod)}</strong></div>` : ''}
               </div>
 
               <div class="info-card">
                 <div class="info-card-label">Check-In / Check-Out</div>
-                <div class="info-card-value">${bill.arrivalDate ? new Date(bill.arrivalDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}</div>
-                ${bill.departureDate ? `<div class="info-card-sub">Check-Out: <strong>${new Date(bill.departureDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</strong></div>` : ''}
+                <div class="info-card-value">${bill.arrivalDate ? formatDate(bill.arrivalDate) : '—'}</div>
+                ${bill.departureDate ? `<div class="info-card-sub">Check-Out: <strong>${formatDate(bill.departureDate)}</strong></div>` : ''}
                 ${stayDays ? `<div class="stay-badge">${stayDays} Night${stayDays > 1 ? 's' : ''}</div>` : ''}
               </div>
 
@@ -773,17 +806,18 @@ const HotelDashboard = () => {
                 {(bill.roomNo || bill.roomNumber) && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>Room: <strong>{bill.roomNo || bill.roomNumber}</strong></div>}
                 {bill.thirdParty && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>Booking: <strong>{bill.thirdParty}</strong></div>}
                 {bill.mealPlan && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>Meal Plan: <strong>{bill.mealPlan}</strong></div>}
+                {bill.paymentMethod && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>Payment Method: <strong>{getPaymentMethodName(bill.paymentMethod)}</strong></div>}
               </div>
 
               {/* Stay Card */}
               <div style={{ flex: 1, background: '#f8f9ff', border: '1px solid #e8eaf6', borderRadius: '8px', padding: '12px 14px' }}>
                 <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '2px', textTransform: 'uppercase', color: '#8892b0', marginBottom: '6px' }}>Check-In / Check-Out</div>
                 <div style={{ fontSize: '13px', fontWeight: 600 }}>
-                  {bill.arrivalDate ? new Date(bill.arrivalDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
+                  {bill.arrivalDate ? formatDate(bill.arrivalDate) : '—'}
                 </div>
                 {bill.departureDate && (
                   <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>
-                    Check-Out: <strong>{new Date(bill.departureDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</strong>
+                    Check-Out: <strong>{formatDate(bill.departureDate)}</strong>
                   </div>
                 )}
                 {stayDays && (
@@ -1064,7 +1098,7 @@ const HotelDashboard = () => {
                             </p>
                             {bill.arrivalDate && (
                               <p className="text-xs sm:text-sm text-gray-500">
-                                <span className="font-medium">Arrival:</span> {new Date(bill.arrivalDate).toLocaleDateString('en-GB')}
+                                <span className="font-medium">Arrival:</span> {formatDate(bill.arrivalDate)}
                               </p>
                             )}
                           </div>
@@ -1217,9 +1251,9 @@ const HotelDashboard = () => {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                       <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Arrival Date *</label>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Arrival Date & Time *</label>
                         <input
-                          type="date"
+                          type="datetime-local"
                           value={newBill.arrivalDate}
                           onChange={(e) => setNewBill({ ...newBill, arrivalDate: e.target.value })}
                           className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
@@ -1227,9 +1261,9 @@ const HotelDashboard = () => {
                       </div>
 
                       <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Departure Date *</label>
+                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Departure Date & Time *</label>
                         <input
-                          type="date"
+                          type="datetime-local"
                           value={newBill.departureDate}
                           onChange={(e) => setNewBill({ ...newBill, departureDate: e.target.value })}
                           className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
@@ -1360,6 +1394,21 @@ const HotelDashboard = () => {
                       </div>
                     </div>
 
+                    <div>
+                      <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Payment Method</label>
+                      <select
+                        value={newBill.paymentMethod || 1}
+                        onChange={(e) => setNewBill({ ...newBill, paymentMethod: parseInt(e.target.value) })}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
+                      >
+                        <option value={1}>Cash</option>
+                        <option value={2}>Card</option>
+                        <option value={3}>UPI</option>
+                        <option value={4}>Bank Transfer</option>
+                        <option value={5}>Other</option>
+                      </select>
+                    </div>
+
                     <button
                       onClick={createBill}
                       className="w-full bg-green-600 text-white py-2 px-4 rounded-md hover:bg-green-700 transition-colors duration-200 font-medium flex items-center justify-center disabled:opacity-50"
@@ -1486,6 +1535,11 @@ const HotelDashboard = () => {
                     <p className="text-2xl font-bold text-green-600">₹{parseFloat(selectedBill.totalAmount).toFixed(2)}</p>
                   </div>
 
+                  <div>
+                    <p className="text-sm text-gray-500">Payment Method</p>
+                    <p className="text-lg font-medium text-gray-900">{getPaymentMethodName(selectedBill.paymentMethod)}</p>
+                  </div>
+
                   {(selectedBill.roomNo || selectedBill.roomNumber) && (
                     <div>
                       <p className="text-sm text-gray-500">Room Number</p>
@@ -1511,18 +1565,18 @@ const HotelDashboard = () => {
 
                   {selectedBill.arrivalDate && (
                     <div>
-                      <p className="text-sm text-gray-500">Arrival Date</p>
+                      <p className="text-sm text-gray-500">Arrival Date & Time</p>
                       <p className="text-lg font-medium text-gray-900">
-                        {new Date(selectedBill.arrivalDate).toLocaleDateString('en-GB')}
+                        {formatDate(selectedBill.arrivalDate)}
                       </p>
                     </div>
                   )}
 
                   {selectedBill.departureDate && (
                     <div>
-                      <p className="text-sm text-gray-500">Departure Date</p>
+                      <p className="text-sm text-gray-500">Departure Date & Time</p>
                       <p className="text-lg font-medium text-gray-900">
-                        {new Date(selectedBill.departureDate).toLocaleDateString('en-GB')}
+                        {formatDate(selectedBill.departureDate)}
                       </p>
                     </div>
                   )}
@@ -1567,13 +1621,14 @@ const HotelDashboard = () => {
                   <div className="mb-4">
                     <p className="text-sm text-gray-600">Guest Details:</p>
                     <p className="font-medium">{selectedBill.guestName || 'Guest Name'}</p>
-                     {selectedBill.companyName && <p className="text-sm">Company: {selectedBill.companyName}</p>}
+                    {selectedBill.companyName && <p className="text-sm">Company: {selectedBill.companyName}</p>}
                     {selectedBill.companyGstNumber && <p className="text-sm">Company GST: {selectedBill.companyGstNumber}</p>}
                     {(selectedBill.roomNo || selectedBill.roomNumber) && (
                       <p className="text-sm">Room: {selectedBill.roomNo || selectedBill.roomNumber}</p>
                     )}
                     {selectedBill.arrivalDate && <p className="text-sm">Arrival: {formatDate(selectedBill.arrivalDate)}</p>}
                     {selectedBill.departureDate && <p className="text-sm">Departure: {formatDate(selectedBill.departureDate)}</p>}
+                    {selectedBill.paymentMethod && <p className="text-sm">Payment Method: {getPaymentMethodName(selectedBill.paymentMethod)}</p>}
                   </div>
 
                   {/* ✅ Full breakdown table for view modal */}
@@ -1695,16 +1750,16 @@ const HotelDashboard = () => {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Arrival Date</label>
-                  <input type="date" value={editingBill.arrivalDate ? editingBill.arrivalDate.substring(0, 10) : ''}
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Arrival Date & Time</label>
+                  <input type="datetime-local" value={toLocalDatetimeString(editingBill.arrivalDate)}
                     onChange={(e) => setEditingBill({ ...editingBill, arrivalDate: e.target.value })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Departure Date</label>
-                  <input type="date" value={editingBill.departureDate ? editingBill.departureDate.substring(0, 10) : ''}
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Departure Date & Time</label>
+                  <input type="datetime-local" value={toLocalDatetimeString(editingBill.departureDate)}
                     onChange={(e) => setEditingBill({ ...editingBill, departureDate: e.target.value })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
                   />
@@ -1766,6 +1821,20 @@ const HotelDashboard = () => {
                     onChange={(e) => setEditingBill({ ...editingBill, advance: e.target.value })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
                   />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Payment Method</label>
+                  <select value={editingBill.paymentMethod || 1}
+                    onChange={(e) => setEditingBill({ ...editingBill, paymentMethod: parseInt(e.target.value) })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
+                  >
+                    <option value={1}>Cash</option>
+                    <option value={2}>Card</option>
+                    <option value={3}>UPI</option>
+                    <option value={4}>Bank Transfer</option>
+                    <option value={5}>Other</option>
+                  </select>
                 </div>
               </div>
 
