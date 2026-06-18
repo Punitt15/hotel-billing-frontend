@@ -48,6 +48,28 @@ const HotelDashboard = () => {
   const [isLoadingBills, setIsLoadingBills] = useState(false);
   const [isCreatingBill, setIsCreatingBill] = useState(false);
 
+  // Custom 12-hour clock time states for Create Form
+  const [arrivalDatePart, setArrivalDatePart] = useState("");
+  const [arrivalHour, setArrivalHour] = useState("12");
+  const [arrivalMinute, setArrivalMinute] = useState("00");
+  const [arrivalAmPm, setArrivalAmPm] = useState("PM");
+
+  const [departureDatePart, setDepartureDatePart] = useState("");
+  const [departureHour, setDepartureHour] = useState("11");
+  const [departureMinute, setDepartureMinute] = useState("00");
+  const [departureAmPm, setDepartureAmPm] = useState("AM");
+
+  // Custom 12-hour clock time states for Edit Form
+  const [editArrivalDatePart, setEditArrivalDatePart] = useState("");
+  const [editArrivalHour, setEditArrivalHour] = useState("12");
+  const [editArrivalMinute, setEditArrivalMinute] = useState("00");
+  const [editArrivalAmPm, setEditArrivalAmPm] = useState("PM");
+
+  const [editDepartureDatePart, setEditDepartureDatePart] = useState("");
+  const [editDepartureHour, setEditDepartureHour] = useState("11");
+  const [editDepartureMinute, setEditDepartureMinute] = useState("00");
+  const [editDepartureAmPm, setEditDepartureAmPm] = useState("AM");
+
   const showToast = (message, type = 'success') => {
     setToast({ message, type, visible: true });
     setTimeout(() => {
@@ -91,6 +113,39 @@ const HotelDashboard = () => {
       5: 'Other'
     };
     return methods[methodNum] || 'Cash';
+  };
+
+  const combineDateTime = (datePart, hour, minute, ampm) => {
+    if (!datePart) return "";
+    let h = parseInt(hour);
+    if (ampm === "PM" && h < 12) h += 12;
+    if (ampm === "AM" && h === 12) h = 0;
+    const hourStr = String(h).padStart(2, '0');
+    const minuteStr = String(minute).padStart(2, '0');
+    return `${datePart}T${hourStr}:${minuteStr}:00`;
+  };
+
+  const parseDateTime = (dateInput) => {
+    if (!dateInput) {
+      return { datePart: "", hour: "12", minute: "00", ampm: "PM" };
+    }
+    const d = new Date(dateInput);
+    if (isNaN(d.getTime())) {
+      return { datePart: "", hour: "12", minute: "00", ampm: "PM" };
+    }
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const datePart = `${year}-${month}-${day}`;
+
+    let h = d.getHours();
+    const minute = String(d.getMinutes()).padStart(2, '0');
+    const ampm = h >= 12 ? "PM" : "AM";
+    let hour = h % 12;
+    if (hour === 0) hour = 12;
+    const hourStr = String(hour);
+
+    return { datePart, hour: hourStr, minute, ampm };
   };
 
   const fetchHotelDetails = async () => {
@@ -283,6 +338,14 @@ const HotelDashboard = () => {
         mealPlan: "",
         paymentMethod: 1
       });
+      setArrivalDatePart("");
+      setArrivalHour("12");
+      setArrivalMinute("00");
+      setArrivalAmPm("PM");
+      setDepartureDatePart("");
+      setDepartureHour("11");
+      setDepartureMinute("00");
+      setDepartureAmPm("AM");
       setShowCreateForm(false);
     } catch (error) {
       console.error("Error creating bill:", error);
@@ -574,6 +637,17 @@ const HotelDashboard = () => {
 
   const openEditBill = (bill) => {
     setEditingBill({ ...bill });
+    const arr = parseDateTime(bill.arrivalDate);
+    setEditArrivalDatePart(arr.datePart);
+    setEditArrivalHour(arr.hour);
+    setEditArrivalMinute(arr.minute);
+    setEditArrivalAmPm(arr.ampm);
+
+    const dep = parseDateTime(bill.departureDate);
+    setEditDepartureDatePart(dep.datePart);
+    setEditDepartureHour(dep.hour);
+    setEditDepartureMinute(dep.minute);
+    setEditDepartureAmPm(dep.ampm);
     setIsEditModalOpen(true);
   };
 
@@ -1249,25 +1323,113 @@ const HotelDashboard = () => {
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                      <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Arrival Date & Time *</label>
+                    <div>
+                      <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Arrival Date & Time *</label>
+                      <div className="flex gap-2">
                         <input
-                          type="datetime-local"
-                          value={newBill.arrivalDate}
-                          onChange={(e) => setNewBill({ ...newBill, arrivalDate: e.target.value })}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
+                          type="date"
+                          value={arrivalDatePart}
+                          onChange={(e) => {
+                            const d = e.target.value;
+                            setArrivalDatePart(d);
+                            setNewBill(prev => ({ ...prev, arrivalDate: combineDateTime(d, arrivalHour, arrivalMinute, arrivalAmPm) }));
+                          }}
+                          className="flex-1 min-w-0 px-2 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
                         />
+                        <select
+                          value={arrivalHour}
+                          onChange={(e) => {
+                            const h = e.target.value;
+                            setArrivalHour(h);
+                            setNewBill(prev => ({ ...prev, arrivalDate: combineDateTime(arrivalDatePart, h, arrivalMinute, arrivalAmPm) }));
+                          }}
+                          className="w-16 px-1 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
+                        >
+                          {Array.from({ length: 12 }, (_, i) => String(i + 1)).map(h => (
+                            <option key={h} value={h}>{h}</option>
+                          ))}
+                        </select>
+                        <span className="self-center font-bold">:</span>
+                        <select
+                          value={arrivalMinute}
+                          onChange={(e) => {
+                            const m = e.target.value;
+                            setArrivalMinute(m);
+                            setNewBill(prev => ({ ...prev, arrivalDate: combineDateTime(arrivalDatePart, arrivalHour, m, arrivalAmPm) }));
+                          }}
+                          className="w-16 px-1 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
+                        >
+                          {Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0')).map(m => (
+                            <option key={m} value={m}>{m}</option>
+                          ))}
+                        </select>
+                        <select
+                          value={arrivalAmPm}
+                          onChange={(e) => {
+                            const a = e.target.value;
+                            setArrivalAmPm(a);
+                            setNewBill(prev => ({ ...prev, arrivalDate: combineDateTime(arrivalDatePart, arrivalHour, arrivalMinute, a) }));
+                          }}
+                          className="w-16 px-1 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
+                        >
+                          <option value="AM">AM</option>
+                          <option value="PM">PM</option>
+                        </select>
                       </div>
+                    </div>
 
-                      <div>
-                        <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Departure Date & Time *</label>
+                    <div>
+                      <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Departure Date & Time *</label>
+                      <div className="flex gap-2">
                         <input
-                          type="datetime-local"
-                          value={newBill.departureDate}
-                          onChange={(e) => setNewBill({ ...newBill, departureDate: e.target.value })}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
+                          type="date"
+                          value={departureDatePart}
+                          onChange={(e) => {
+                            const d = e.target.value;
+                            setDepartureDatePart(d);
+                            setNewBill(prev => ({ ...prev, departureDate: combineDateTime(d, departureHour, departureMinute, departureAmPm) }));
+                          }}
+                          className="flex-1 min-w-0 px-2 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
                         />
+                        <select
+                          value={departureHour}
+                          onChange={(e) => {
+                            const h = e.target.value;
+                            setDepartureHour(h);
+                            setNewBill(prev => ({ ...prev, departureDate: combineDateTime(departureDatePart, h, departureMinute, departureAmPm) }));
+                          }}
+                          className="w-16 px-1 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
+                        >
+                          {Array.from({ length: 12 }, (_, i) => String(i + 1)).map(h => (
+                            <option key={h} value={h}>{h}</option>
+                          ))}
+                        </select>
+                        <span className="self-center font-bold">:</span>
+                        <select
+                          value={departureMinute}
+                          onChange={(e) => {
+                            const m = e.target.value;
+                            setDepartureMinute(m);
+                            setNewBill(prev => ({ ...prev, departureDate: combineDateTime(departureDatePart, departureHour, m, departureAmPm) }));
+                          }}
+                          className="w-16 px-1 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
+                        >
+                          {Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0')).map(m => (
+                            <option key={m} value={m}>{m}</option>
+                          ))}
+                        </select>
+                        <select
+                          value={departureAmPm}
+                          onChange={(e) => {
+                            const a = e.target.value;
+                            setDepartureAmPm(a);
+                            setNewBill(prev => ({ ...prev, departureDate: combineDateTime(departureDatePart, departureHour, departureMinute, a) }));
+                          }}
+                          className="w-16 px-1 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
+                        >
+                          <option value="AM">AM</option>
+                          <option value="PM">PM</option>
+                        </select>
                       </div>
                     </div>
 
@@ -1749,20 +1911,114 @@ const HotelDashboard = () => {
                   </select>
                 </div>
 
-                <div>
+                <div className="col-span-2">
                   <label className="block text-sm font-medium text-gray-700 mb-1">Arrival Date & Time</label>
-                  <input type="datetime-local" value={toLocalDatetimeString(editingBill.arrivalDate)}
-                    onChange={(e) => setEditingBill({ ...editingBill, arrivalDate: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
-                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="date"
+                      value={editArrivalDatePart}
+                      onChange={(e) => {
+                        const d = e.target.value;
+                        setEditArrivalDatePart(d);
+                        setEditingBill(prev => ({ ...prev, arrivalDate: combineDateTime(d, editArrivalHour, editArrivalMinute, editArrivalAmPm) }));
+                      }}
+                      className="flex-1 min-w-0 px-2 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm"
+                    />
+                    <select
+                      value={editArrivalHour}
+                      onChange={(e) => {
+                        const h = e.target.value;
+                        setEditArrivalHour(h);
+                        setEditingBill(prev => ({ ...prev, arrivalDate: combineDateTime(editArrivalDatePart, h, editArrivalMinute, editArrivalAmPm) }));
+                      }}
+                      className="w-16 px-1 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm"
+                    >
+                      {Array.from({ length: 12 }, (_, i) => String(i + 1)).map(h => (
+                        <option key={h} value={h}>{h}</option>
+                      ))}
+                    </select>
+                    <span className="self-center font-bold">:</span>
+                    <select
+                      value={editArrivalMinute}
+                      onChange={(e) => {
+                        const m = e.target.value;
+                        setEditArrivalMinute(m);
+                        setEditingBill(prev => ({ ...prev, arrivalDate: combineDateTime(editArrivalDatePart, editArrivalHour, m, editArrivalAmPm) }));
+                      }}
+                      className="w-16 px-1 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm"
+                    >
+                      {Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0')).map(m => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={editArrivalAmPm}
+                      onChange={(e) => {
+                        const a = e.target.value;
+                        setEditArrivalAmPm(a);
+                        setEditingBill(prev => ({ ...prev, arrivalDate: combineDateTime(editArrivalDatePart, editArrivalHour, editArrivalMinute, a) }));
+                      }}
+                      className="w-16 px-1 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm"
+                    >
+                      <option value="AM">AM</option>
+                      <option value="PM">PM</option>
+                    </select>
+                  </div>
                 </div>
 
-                <div>
+                <div className="col-span-2">
                   <label className="block text-sm font-medium text-gray-700 mb-1">Departure Date & Time</label>
-                  <input type="datetime-local" value={toLocalDatetimeString(editingBill.departureDate)}
-                    onChange={(e) => setEditingBill({ ...editingBill, departureDate: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500"
-                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="date"
+                      value={editDepartureDatePart}
+                      onChange={(e) => {
+                        const d = e.target.value;
+                        setEditDepartureDatePart(d);
+                        setEditingBill(prev => ({ ...prev, departureDate: combineDateTime(d, editDepartureHour, editDepartureMinute, editDepartureAmPm) }));
+                      }}
+                      className="flex-1 min-w-0 px-2 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm"
+                    />
+                    <select
+                      value={editDepartureHour}
+                      onChange={(e) => {
+                        const h = e.target.value;
+                        setEditDepartureHour(h);
+                        setEditingBill(prev => ({ ...prev, departureDate: combineDateTime(editDepartureDatePart, h, editDepartureMinute, editDepartureAmPm) }));
+                      }}
+                      className="w-16 px-1 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm"
+                    >
+                      {Array.from({ length: 12 }, (_, i) => String(i + 1)).map(h => (
+                        <option key={h} value={h}>{h}</option>
+                      ))}
+                    </select>
+                    <span className="self-center font-bold">:</span>
+                    <select
+                      value={editDepartureMinute}
+                      onChange={(e) => {
+                        const m = e.target.value;
+                        setEditDepartureMinute(m);
+                        setEditingBill(prev => ({ ...prev, departureDate: combineDateTime(editDepartureDatePart, editDepartureHour, m, editDepartureAmPm) }));
+                      }}
+                      className="w-16 px-1 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm"
+                    >
+                      {Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0')).map(m => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                    </select>
+                    <select
+                      value={editDepartureAmPm}
+                      onChange={(e) => {
+                        const a = e.target.value;
+                        setEditDepartureAmPm(a);
+                        setEditingBill(prev => ({ ...prev, departureDate: combineDateTime(editDepartureDatePart, editDepartureHour, editDepartureMinute, a) }));
+                      }}
+                      className="w-16 px-1 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm"
+                    >
+                      <option value="AM">AM</option>
+                      <option value="PM">PM</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div>
