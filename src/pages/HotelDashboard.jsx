@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import api from "../api/axios";
 import { useNavigate } from "react-router-dom";
@@ -40,8 +40,6 @@ const HotelDashboard = () => {
     paymentMethod: 1
   });
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedBill, setSelectedBill] = useState(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingBill, setEditingBill] = useState(null);
@@ -70,6 +68,679 @@ const HotelDashboard = () => {
   const [editDepartureMinute, setEditDepartureMinute] = useState("00");
   const [editDepartureAmPm, setEditDepartureAmPm] = useState("AM");
 
+  // Reports & Analytics state
+  const [showReportsModal, setShowReportsModal] = useState(false);
+  const [reportBills, setReportBills] = useState([]);
+  const [isLoadingReports, setIsLoadingReports] = useState(false);
+  console.log({ hotel })
+  const [reportTotalRooms, setReportTotalRooms] = useState(hotel?.roomsLimit || 20);
+
+  // Daily Room Occupancy sheet downloader states
+  const [showDailyRoomsModal, setShowDailyRoomsModal] = useState(false);
+  const [occupancyDate, setOccupancyDate] = useState(() => {
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  });
+  const [reportTab, setReportTab] = useState("daily"); // daily, weekly, monthly
+  const [reportDaysRange, setReportDaysRange] = useState(30); // 7, 30
+
+  useEffect(() => {
+    if (hotel?.roomsLimit && hotel.roomsLimit > 0) {
+      setReportTotalRooms(hotel.roomsLimit);
+    }
+  }, [hotel?.roomsLimit]);
+
+  const fetchAllBillsForReports = async () => {
+    setIsLoadingReports(true);
+    try {
+      const res = await api.get("/bills?limit=10000");
+      if (res.data && res.data.bills && Array.isArray(res.data.bills)) {
+        setReportBills(res.data.bills);
+        const uniqueRooms = new Set(res.data.bills.map(b => b.roomNo || b.roomNumber).filter(Boolean));
+        if (uniqueRooms.size > 0) {
+          setReportTotalRooms(prev => {
+            if (hotel?.roomsLimit && hotel.roomsLimit > 0) return hotel.roomsLimit;
+            return Math.max(prev, uniqueRooms.size);
+          });
+        }
+      } else if (Array.isArray(res.data)) {
+        setReportBills(res.data);
+        const uniqueRooms = new Set(res.data.map(b => b.roomNo || b.roomNumber).filter(Boolean));
+        if (uniqueRooms.size > 0) {
+          setReportTotalRooms(prev => {
+            if (hotel?.roomsLimit && hotel.roomsLimit > 0) return hotel.roomsLimit;
+            return Math.max(prev, uniqueRooms.size);
+          });
+        }
+      }
+    } catch (err) {
+      console.error("Failed to fetch all bills for reports:", err);
+      showToast("Failed to load analytics data", "error");
+    } finally {
+      setIsLoadingReports(false);
+    }
+  };
+
+  const handleOpenReports = async () => {
+    setShowReportsModal(true);
+    if (hotel?.roomsLimit && hotel.roomsLimit > 0) {
+      setReportTotalRooms(hotel.roomsLimit);
+    }
+    await fetchAllBillsForReports();
+  };
+
+  const getDateStr = (d) => {
+    if (!d) return "";
+    const dateObj = new Date(d);
+    if (isNaN(dateObj.getTime())) return "";
+    const year = dateObj.getFullYear();
+    const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const day = String(dateObj.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
+  const getStayDates = (arrival, departure) => {
+    const dates = [];
+    if (!arrival || !departure) return dates;
+    const start = new Date(arrival);
+    const end = new Date(departure);
+    const startDate = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+    const endDate = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+    if (endDate <= startDate) {
+      dates.push(getDateStr(startDate));
+      return dates;
+    }
+    let cur = new Date(startDate);
+    while (cur < endDate) {
+      dates.push(getDateStr(cur));
+      cur.setDate(cur.getDate() + 1);
+    }
+    return dates;
+  };
+
+  const getDailyData = (bills, daysCount, totalRooms) => {
+    const data = [];
+    const todayObj = new Date();
+    for (let i = daysCount - 1; i >= 0; i--) {
+      const d = new Date(todayObj.getFullYear(), todayObj.getMonth(), todayObj.getDate() - i);
+      const dateStr = getDateStr(d);
+      const occupiedRooms = new Set();
+      const guests = [];
+      let dayRevenue = 0;
+
+      bills.forEach(bill => {
+        if (bill.isDeleted) return;
+        const stayDates = getStayDates(bill.arrivalDate, bill.departureDate);
+        if (stayDates.includes(dateStr)) {
+          const room = bill.roomNo || bill.roomNumber;
+          if (room) occupiedRooms.add(room);
+          guests.push({
+            guestName: bill.guestName,
+            roomNo: room,
+            companyName: bill.companyName,
+            totalAmount: bill.totalAmount,
+            advance: bill.advance
+          });
+        }
+        if (getDateStr(bill.arrivalDate) === dateStr) {
+          dayRevenue += (parseFloat(bill.totalAmount) || 0) + (parseFloat(bill.advance) || 0);
+        }
+      });
+
+      const count = occupiedRooms.size;
+      const rate = totalRooms > 0 ? (count / totalRooms) * 100 : 0;
+      data.push({
+        dateStr,
+        formattedDate: new Date(dateStr).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
+        fullFormattedDate: new Date(dateStr).toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' }),
+        occupiedCount: count,
+        occupiedRooms: Array.from(occupiedRooms),
+        occupancyRate: Math.min(100, Math.round(rate)),
+        revenue: dayRevenue,
+        guests
+      });
+    }
+    return data;
+  };
+
+  const getWeeklyData = (bills, weeksCount, totalRooms) => {
+    const data = [];
+    const todayObj = new Date();
+    for (let i = weeksCount - 1; i >= 0; i--) {
+      const startOfWeek = new Date(todayObj.getFullYear(), todayObj.getMonth(), todayObj.getDate() - (todayObj.getDay() || 7) + 1 - (i * 7));
+      const endOfWeek = new Date(startOfWeek.getFullYear(), startOfWeek.getMonth(), startOfWeek.getDate() + 6);
+      const startStr = getDateStr(startOfWeek);
+      const endStr = getDateStr(endOfWeek);
+      const days = [];
+      let cur = new Date(startOfWeek);
+      while (cur <= endOfWeek) {
+        days.push(getDateStr(cur));
+        cur.setDate(cur.getDate() + 1);
+      }
+
+      let totalOccupancyCount = 0;
+      let totalWeekRevenue = 0;
+      const guests = [];
+
+      days.forEach(dayStr => {
+        const occupiedRooms = new Set();
+        bills.forEach(bill => {
+          if (bill.isDeleted) return;
+          const stayDates = getStayDates(bill.arrivalDate, bill.departureDate);
+          if (stayDates.includes(dayStr)) {
+            const room = bill.roomNo || bill.roomNumber;
+            if (room) occupiedRooms.add(room);
+          }
+        });
+        totalOccupancyCount += occupiedRooms.size;
+      });
+
+      bills.forEach(bill => {
+        if (bill.isDeleted) return;
+        const arrDateStr = getDateStr(bill.arrivalDate);
+        if (days.includes(arrDateStr)) {
+          totalWeekRevenue += (parseFloat(bill.totalAmount) || 0) + (parseFloat(bill.advance) || 0);
+          guests.push({
+            guestName: bill.guestName,
+            roomNo: bill.roomNo || bill.roomNumber,
+            arrivalDate: bill.arrivalDate,
+            departureDate: bill.departureDate,
+            totalAmount: bill.totalAmount,
+            advance: bill.advance
+          });
+        }
+      });
+
+      const avgOccupancy = days.length > 0 ? (totalOccupancyCount / days.length) : 0;
+      const rate = totalRooms > 0 ? (avgOccupancy / totalRooms) * 100 : 0;
+      const label = `${startOfWeek.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} - ${endOfWeek.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}`;
+
+      data.push({
+        label,
+        weekRange: `${startStr} to ${endStr}`,
+        avgOccupancy: parseFloat(avgOccupancy.toFixed(1)),
+        occupancyRate: Math.min(100, Math.round(rate)),
+        revenue: totalWeekRevenue,
+        checkInsCount: guests.length,
+        guests
+      });
+    }
+    return data;
+  };
+
+  const getMonthlyData = (bills, monthsCount, totalRooms) => {
+    const data = [];
+    const todayObj = new Date();
+    for (let i = monthsCount - 1; i >= 0; i--) {
+      const d = new Date(todayObj.getFullYear(), todayObj.getMonth() - i, 1);
+      const year = d.getFullYear();
+      const monthIndex = d.getMonth();
+      const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+      const days = [];
+      for (let day = 1; day <= daysInMonth; day++) {
+        days.push(getDateStr(new Date(year, monthIndex, day)));
+      }
+
+      let totalOccupancyCount = 0;
+      let totalMonthRevenue = 0;
+      const guests = [];
+
+      days.forEach(dayStr => {
+        const occupiedRooms = new Set();
+        bills.forEach(bill => {
+          if (bill.isDeleted) return;
+          const stayDates = getStayDates(bill.arrivalDate, bill.departureDate);
+          if (stayDates.includes(dayStr)) {
+            const room = bill.roomNo || bill.roomNumber;
+            if (room) occupiedRooms.add(room);
+          }
+        });
+        totalOccupancyCount += occupiedRooms.size;
+      });
+
+      bills.forEach(bill => {
+        if (bill.isDeleted) return;
+        const arrDate = new Date(bill.arrivalDate);
+        if (arrDate.getFullYear() === year && arrDate.getMonth() === monthIndex) {
+          totalMonthRevenue += (parseFloat(bill.totalAmount) || 0) + (parseFloat(bill.advance) || 0);
+          guests.push({
+            guestName: bill.guestName,
+            roomNo: bill.roomNo || bill.roomNumber,
+            arrivalDate: bill.arrivalDate,
+            departureDate: bill.departureDate,
+            totalAmount: bill.totalAmount,
+            advance: bill.advance
+          });
+        }
+      });
+
+      const avgOccupancy = days.length > 0 ? (totalOccupancyCount / days.length) : 0;
+      const rate = totalRooms > 0 ? (avgOccupancy / totalRooms) * 100 : 0;
+      const label = d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
+
+      data.push({
+        label,
+        monthName: d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }),
+        avgOccupancy: parseFloat(avgOccupancy.toFixed(1)),
+        occupancyRate: Math.min(100, Math.round(rate)),
+        revenue: totalMonthRevenue,
+        checkInsCount: guests.length,
+        guests
+      });
+    }
+    return data;
+  };
+
+  const generatePDFReport = (reportType, reportData, totalRooms) => {
+    const printWindow = window.open('', '_blank');
+    const todayStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
+    const totalRev = reportData.reduce((sum, item) => sum + item.revenue, 0);
+    const avgOcc = reportData.length > 0 ? (reportData.reduce((sum, item) => sum + (item.occupiedCount !== undefined ? item.occupiedCount : item.avgOccupancy), 0) / reportData.length) : 0;
+    const avgOccRate = reportData.length > 0 ? (reportData.reduce((sum, item) => sum + item.occupancyRate, 0) / reportData.length) : 0;
+    const maxOcc = reportData.length > 0 ? Math.max(...reportData.map(item => item.occupiedCount !== undefined ? item.occupiedCount : item.avgOccupancy)) : 0;
+
+    let tableRows = "";
+    if (reportType === "daily") {
+      tableRows = reportData.map(item => `
+        <tr>
+          <td>${item.fullFormattedDate}</td>
+          <td><strong>${item.occupiedCount}</strong> / ${totalRooms}</td>
+          <td>${item.occupancyRate}%</td>
+          <td>${item.occupiedRooms.join(", ") || "—"}</td>
+          <td>${item.guests.map(g => g.guestName).slice(0, 3).join(", ") + (item.guests.length > 3 ? "..." : "") || "—"}</td>
+          <td>₹${item.revenue.toFixed(2)}</td>
+        </tr>
+      `).join("");
+    } else {
+      tableRows = reportData.map(item => `
+        <tr>
+          <td>${item.monthName || item.label}</td>
+          <td><strong>${item.avgOccupancy}</strong> / ${totalRooms}</td>
+          <td>${item.occupancyRate}%</td>
+          <td>${item.checkInsCount} Bookings</td>
+          <td>₹${item.revenue.toFixed(2)}</td>
+        </tr>
+      `).join("");
+    }
+
+    const titleStr = reportType === "daily"
+      ? `Daily Occupancy & Revenue Report (Last ${reportData.length} Days)`
+      : reportType === "weekly"
+        ? `Weekly Occupancy & Revenue Report (Last ${reportData.length} Weeks)`
+        : `Monthly Occupancy & Revenue Report (Last ${reportData.length} Months)`;
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>${titleStr}</title>
+          <style>
+            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+            * { box-sizing: border-box; margin: 0; padding: 0; }
+            body {
+              font-family: 'Inter', Arial, sans-serif;
+              color: #1e293b;
+              background: #fff;
+              padding: 20mm;
+            }
+            .header {
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              border-bottom: 2px solid #e2e8f0;
+              padding-bottom: 20px;
+              margin-bottom: 30px;
+            }
+            .hotel-name {
+              font-size: 24px;
+              font-weight: 700;
+              color: #0f172a;
+            }
+            .hotel-sub {
+              font-size: 12px;
+              color: #64748b;
+              margin-top: 4px;
+            }
+            .report-title {
+              text-align: right;
+            }
+            .report-title h1 {
+              font-size: 20px;
+              font-weight: 700;
+              color: #2563eb;
+            }
+            .report-title p {
+              font-size: 12px;
+              color: #64748b;
+              margin-top: 4px;
+            }
+            .kpis {
+              display: flex;
+              gap: 15px;
+              margin-bottom: 30px;
+            }
+            .kpi-card {
+              flex: 1;
+              border: 1px solid #e2e8f0;
+              border-radius: 8px;
+              padding: 15px;
+              background: #f8fafc;
+            }
+            .kpi-label {
+              font-size: 11px;
+              font-weight: 600;
+              color: #64748b;
+              text-transform: uppercase;
+              letter-spacing: 1px;
+            }
+            .kpi-value {
+              font-size: 20px;
+              font-weight: 700;
+              color: #0f172a;
+              margin-top: 5px;
+            }
+            table {
+              width: 100%;
+              border-collapse: collapse;
+              margin-top: 20px;
+              font-size: 12px;
+            }
+            th {
+              background: #f1f5f9;
+              color: #475569;
+              font-weight: 600;
+              padding: 10px 12px;
+              text-align: left;
+              border-bottom: 2px solid #cbd5e1;
+            }
+            td {
+              padding: 10px 12px;
+              border-bottom: 1px solid #e2e8f0;
+              color: #334155;
+            }
+            tr:nth-child(even) td {
+              background: #fafafa;
+            }
+            .footer {
+              margin-top: 40px;
+              text-align: center;
+              font-size: 11px;
+              color: #94a3b8;
+              border-top: 1px solid #e2e8f0;
+              padding-top: 20px;
+            }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <div>
+              <div class="hotel-name">${hotel?.name || 'Hotel'}</div>
+              <div class="hotel-sub">
+                ${hotel?.address || ''} | GST: ${hotel?.gstNumber || 'N/A'}
+              </div>
+            </div>
+            <div class="report-title">
+              <h1>${reportType.toUpperCase()} ANALYTICS</h1>
+              <p>Generated on ${todayStr}</p>
+            </div>
+          </div>
+          
+          <div class="kpis">
+            <div class="kpi-card">
+              <div class="kpi-label">Total Revenue</div>
+              <div class="kpi-value">₹${totalRev.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Avg Occupancy</div>
+              <div class="kpi-value">${avgOcc.toFixed(1)} Rooms (${Math.round(avgOccRate)}%)</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Peak Occupancy</div>
+              <div class="kpi-value">${maxOcc.toFixed(0)} Rooms</div>
+            </div>
+          </div>
+          
+          <h3>Detailed Table</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Period</th>
+                <th>Occupancy (Rooms)</th>
+                <th>Occupancy Rate</th>
+                ${reportType === "daily" ? '<th>Rooms Occupied</th><th>Primary Guests</th>' : '<th>Check-ins Count</th>'}
+                <th>Revenue</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${tableRows}
+            </tbody>
+          </table>
+          
+          <div class="footer">
+            Internal Report - ${hotel?.name || 'Hotel'} Management Dashboard
+          </div>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+    printWindow.onload = () => {
+      setTimeout(() => {
+        printWindow.print();
+        printWindow.onafterprint = () => {
+          printWindow.close();
+        };
+      }, 500);
+    };
+  };
+
+  const downloadCSVReport = (reportType, reportData, totalRooms) => {
+    let csvContent = "data:text/csv;charset=utf-8,";
+    if (reportType === "daily") {
+      csvContent += "Date,Occupied Rooms Count,Occupancy Rate (%),Occupied Room Numbers,Guest Names,Revenue (INR)\n";
+      reportData.forEach(item => {
+        const roomsStr = `"${item.occupiedRooms.join(', ')}"`;
+        const guestsStr = `"${item.guests.map(g => g.guestName).join(', ')}"`;
+        csvContent += `${item.dateStr},${item.occupiedCount},${item.occupancyRate},${roomsStr},${guestsStr},${item.revenue}\n`;
+      });
+    } else {
+      csvContent += "Period,Avg Occupied Rooms,Occupancy Rate (%),Total Bookings,Revenue (INR)\n";
+      reportData.forEach(item => {
+        csvContent += `${item.label},${item.avgOccupancy},${item.occupancyRate},${item.checkInsCount},${item.revenue}\n`;
+      });
+    }
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    const filename = `${hotel?.username || 'hotel'}_${reportType}_report_${new Date().toISOString().split('T')[0]}.csv`;
+    link.setAttribute("download", filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleOpenDailyRooms = async () => {
+    setShowDailyRoomsModal(true);
+    await fetchAllBillsForReports();
+  };
+
+  const getOccupancySheetData = (bills, targetDateStr) => {
+    const occupiedList = [];
+    bills.forEach(bill => {
+      if (bill.isDeleted) return;
+      const stayDates = getStayDates(bill.arrivalDate, bill.departureDate);
+      if (stayDates.includes(targetDateStr)) {
+        occupiedList.push({
+          roomNo: bill.roomNo || bill.roomNumber,
+          guestName: bill.guestName,
+          companyName: bill.companyName || "—",
+          arrivalDate: bill.arrivalDate,
+          departureDate: bill.departureDate,
+          paymentMethod: bill.paymentMethod
+        });
+      }
+    });
+    return occupiedList.sort((a, b) => {
+      const aNum = parseInt(a.roomNo);
+      const bNum = parseInt(b.roomNo);
+      if (!isNaN(aNum) && !isNaN(bNum)) return aNum - bNum;
+      return String(a.roomNo).localeCompare(String(b.roomNo));
+    });
+  };
+
+  const downloadDailyRoomsPDF = (targetDate, list) => {
+    const printWindow = window.open('', '_blank');
+    const formattedDate = new Date(targetDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
+
+    let tableRows = list.map((item, index) => `
+      <tr>
+        <td>${index + 1}</td>
+        <td><strong>${item.roomNo}</strong></td>
+        <td>${item.guestName}</td>
+        <td>${item.companyName}</td>
+        <td>${formatDate(item.arrivalDate)}</td>
+        <td>${formatDate(item.departureDate)}</td>
+        <td>${getPaymentMethodName(item.paymentMethod)}</td>
+      </tr>
+    `).join("");
+
+    if (list.length === 0) {
+      tableRows = `<tr><td colspan="7" style="text-align: center; padding: 20px; color: #64748b;">No rooms are occupied on this date.</td></tr>`;
+    }
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Room Occupancy Sheet - ${formattedDate}</title>
+          <style>
+            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+            * { box-sizing: border-box; margin: 0; padding: 0; }
+            body {
+              font-family: 'Inter', Arial, sans-serif;
+              color: #1e293b;
+              background: #fff;
+              padding: 20mm;
+            }
+            .header {
+              border-bottom: 2px solid #e2e8f0;
+              padding-bottom: 20px;
+              margin-bottom: 30px;
+            }
+            .hotel-name {
+              font-size: 24px;
+              font-weight: 700;
+              color: #0f172a;
+            }
+            .hotel-sub {
+              font-size: 12px;
+              color: #64748b;
+              margin-top: 4px;
+            }
+            .sheet-title {
+              margin-top: 15px;
+              font-size: 18px;
+              font-weight: 700;
+              color: #4338ca;
+            }
+            table {
+              width: 100%;
+              border-collapse: collapse;
+              margin-top: 20px;
+              font-size: 12px;
+            }
+            th {
+              background: #f1f5f9;
+              color: #475569;
+              font-weight: 600;
+              padding: 10px 12px;
+              text-align: left;
+              border-bottom: 2px solid #cbd5e1;
+            }
+            td {
+              padding: 10px 12px;
+              border-bottom: 1px solid #e2e8f0;
+              color: #334155;
+            }
+            tr:nth-child(even) td {
+              background: #f8fafc;
+            }
+            .footer {
+              margin-top: 50px;
+              text-align: center;
+              font-size: 11px;
+              color: #94a3b8;
+              border-top: 1px solid #e2e8f0;
+              padding-top: 20px;
+            }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <div class="hotel-name">${hotel?.name || 'Hotel'}</div>
+            <div class="hotel-sub">
+              ${hotel?.address || ''} | GST: ${hotel?.gstNumber || 'N/A'}
+            </div>
+            <div class="sheet-title">Daily Room Occupancy Sheet — ${formattedDate}</div>
+          </div>
+          
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 5%">#</th>
+                <th style="width: 15%">Room No</th>
+                <th style="width: 25%">Guest Name</th>
+                <th style="width: 20%">Company</th>
+                <th style="width: 15%">Check-in</th>
+                <th style="width: 15%">Check-out</th>
+                <th style="width: 10%">Payment</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${tableRows}
+            </tbody>
+          </table>
+          
+          <div class="footer">
+            Generated on ${new Date().toLocaleDateString('en-GB')} | ${hotel?.name || 'Hotel'} Management Dashboard
+          </div>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+    printWindow.onload = () => {
+      setTimeout(() => {
+        printWindow.print();
+        printWindow.onafterprint = () => {
+          printWindow.close();
+        };
+      }, 500);
+    };
+  };
+
+  const downloadDailyRoomsCSV = (targetDate, list) => {
+    let csvContent = "data:text/csv;charset=utf-8,";
+    csvContent += `Room Occupancy Sheet for ${targetDate}\n\n`;
+    csvContent += "Room Number,Guest Name,Company Name,Check-in Date,Check-out Date,Payment Method\n";
+
+    list.forEach(item => {
+      const company = `"${item.companyName.replace(/"/g, '""')}"`;
+      const guest = `"${item.guestName.replace(/"/g, '""')}"`;
+      csvContent += `${item.roomNo},${guest},${company},${formatDate(item.arrivalDate)},${formatDate(item.departureDate)},${getPaymentMethodName(item.paymentMethod)}\n`;
+    });
+
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    const filename = `${hotel?.username || 'hotel'}_occupancy_sheet_${targetDate}.csv`;
+    link.setAttribute("download", filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   const showToast = (message, type = 'success') => {
     setToast({ message, type, visible: true });
     setTimeout(() => {
@@ -90,18 +761,6 @@ const HotelDashboard = () => {
     const formattedHours = hours % 12 || 12;
     const timeStr = `${String(formattedHours).padStart(2, '0')}:${minutes} ${ampm}`;
     return `${day}/${month}/${year} ${timeStr}`;
-  };
-
-  const toLocalDatetimeString = (dateInput) => {
-    if (!dateInput) return '';
-    const d = new Date(dateInput);
-    if (isNaN(d.getTime())) return '';
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    const hours = String(d.getHours()).padStart(2, '0');
-    const minutes = String(d.getMinutes()).padStart(2, '0');
-    return `${year}-${month}-${day}T${hours}:${minutes}`;
   };
 
   const getPaymentMethodName = (methodNum) => {
@@ -148,7 +807,7 @@ const HotelDashboard = () => {
     return { datePart, hour: hourStr, minute, ampm };
   };
 
-  const fetchHotelDetails = async () => {
+  const fetchHotelDetails = useCallback(async () => {
     try {
       const token = localStorage.getItem("token");
 
@@ -179,9 +838,9 @@ const HotelDashboard = () => {
         dispatch(setHotelData({ name: "Hotel" }));
       }
     }
-  };
+  }, [dispatch, navigate, hotel]);
 
-  const fetchBills = async (page = 1, arrivalDate = arrivalDateFilter) => {
+  const fetchBills = useCallback(async (page = 1, arrivalDate = arrivalDateFilter) => {
     setIsLoadingBills(true);
     try {
       const url = `/bills?page=${page}&limit=${billsPerPage}${arrivalDate ? `&arrivalDate=${arrivalDate}` : ''}`;
@@ -221,7 +880,7 @@ const HotelDashboard = () => {
     } finally {
       setIsLoadingBills(false);
     }
-  };
+  }, [arrivalDateFilter, billsPerPage, dispatch]);
 
   const calculateTotalAmount = (bill) => {
     const roomRent = parseFloat(bill.roomRent) || 0;
@@ -298,6 +957,12 @@ const HotelDashboard = () => {
   const createBill = async () => {
     if (!newBill.guestName || !newBill.roomRent || !newBill.roomNo || !newBill.arrivalDate || !newBill.departureDate) {
       showToast("Please fill in all required fields", 'error');
+      return;
+    }
+
+    const roomNum = parseInt(newBill.roomNo);
+    if (hotel?.roomsLimit && hotel.roomsLimit > 0 && !isNaN(roomNum) && roomNum > hotel.roomsLimit) {
+      showToast(`Room number cannot exceed the hotel limit of ${hotel.roomsLimit}`, 'error');
       return;
     }
 
@@ -429,14 +1094,14 @@ const HotelDashboard = () => {
               font-size: 26px; font-weight: 700; color: #fff; letter-spacing: 1px;
             }
             .hotel-name { font-size: 26px; font-weight: 700; letter-spacing: 0.5px; }
-            .hotel-sub  { font-size: 12px; color: rgba(56, 56, 56, 0.7); margin-top: 4px; line-height: 1.6; }
+            .hotel-sub { font-size: 12px; color: rgba(56, 56, 56, 0.7); margin-top: 4px; line-height: 1.6; }
             .banner-right { text-align: right; }
             .invoice-label {
               font-size: 11px; font-weight: 600; letter-spacing: 3px;
               color: rgba(255,255,255,0.5); text-transform: uppercase; margin-bottom: 6px;
             }
             .invoice-number { font-size: 32px; font-weight: 800; color: #000; }
-            .invoice-date   { font-size: 12px; color: rgba(255,255,255,0.6); margin-top: 4px; }
+            .invoice-date { font-size: 12px; color: rgba(255,255,255,0.6); margin-top: 4px; }
 
             /* ── GOLD ACCENT BAR ── */
             .accent-bar {
@@ -458,7 +1123,7 @@ const HotelDashboard = () => {
               text-transform: uppercase; color: #333333; margin-bottom: 10px;
             }
             .info-card-value { font-size: 15px; font-weight: 600; color: #000000; line-height: 1.5; }
-            .info-card-sub   { font-size: 12px; color: #333333; margin-top: 3px; }
+            .info-card-sub { font-size: 12px; color: #333333; margin-top: 3px; }
             .stay-badge {
               display: inline-block; background: #e2b96f; color: #1a1a2e;
               font-size: 11px; font-weight: 700; padding: 3px 10px;
@@ -487,7 +1152,7 @@ const HotelDashboard = () => {
               background: #e8e8e8; font-weight: 700;
               color: #000000; border-top: 2px solid #333333;
             }
-            tr.row-tax td   { color: #333333; font-size: 13px; }
+            tr.row-tax td { color: #333333; font-size: 13px; }
             tr.row-total-tax td {
               background: #d8d8d8; font-weight: 700; color: #000000;
             }
@@ -509,21 +1174,21 @@ const HotelDashboard = () => {
               font-size: 28px; font-weight: 800; color: #000;
             }
 
-          /* ── FOOTER ── */
-          .footer {
-            background: transparent; border-top: 1px solid #1a1a2e; padding: 20px 48px; display: flex; justify-content: space-between; align-items: center;
-          }
-          .footer-msg { font-size: 13px; font-style: italic; color: #1a1a2e; }
-          .footer-brand { font-size: 11px; color: #1a1a2e; text-align: right; }
-          .footer-brand strong { display: block; color: #000000; }
+            /* ── FOOTER ── */
+            .footer {
+              background: transparent; border-top: 1px solid #1a1a2e; padding: 20px 48px; display: flex; justify-content: space-between; align-items: center;
+            }
+            .footer-msg { font-size: 13px; font-style: italic; color: #1a1a2e; }
+            .footer-brand { font-size: 11px; color: #1a1a2e; text-align: right; }
+            .footer-brand strong { display: block; color: #000000; }
 
-          @media print {
-            body { width: 210mm; min-height: 297mm; }
-            @page { margin: 0; }
-          }
-        </style>
-      </head>
-      <body>
+            @media print {
+              body { width: 210mm; min-height: 297mm; }
+              @page { margin: 0; }
+            }
+          </style>
+        </head>
+        <body>
 
           <!-- BANNER -->
           <div class="banner">
@@ -656,6 +1321,15 @@ const HotelDashboard = () => {
       alert("Please fill in all required fields (Guest Name, Room Rent, and Invoice Number)");
       return;
     }
+
+    if (editingBill.roomNo) {
+      const roomNum = parseInt(editingBill.roomNo);
+      if (hotel?.roomsLimit && hotel.roomsLimit > 0 && !isNaN(roomNum) && roomNum > hotel.roomsLimit) {
+        alert(`Room number cannot exceed the hotel limit of ${hotel.roomsLimit}`);
+        return;
+      }
+    }
+
     const calculated = calculateTotalAmount(editingBill);
     const billToUpdate = {
       ...editingBill,
@@ -676,11 +1350,6 @@ const HotelDashboard = () => {
     fetchHotelDetails();
   };
 
-  const closeModal = () => {
-    setIsModalOpen(false);
-    setSelectedBill(null);
-  };
-
   const handlePageChange = (page) => {
     dispatch(setFilters({ currentPage: page }));
     fetchBills(page);
@@ -689,7 +1358,7 @@ const HotelDashboard = () => {
   useEffect(() => {
     fetchHotelDetails();
     fetchBills(1);
-  }, []);
+  }, [fetchBills, fetchHotelDetails]);
 
   // ─── Reusable Bill Breakdown Table (JSX) ─────────────────────────────────────
   const BillBreakdownTable = ({ bill }) => {
@@ -709,7 +1378,7 @@ const HotelDashboard = () => {
     const totalWithTax = taxableSubtotal + cgstAmount + sgstAmount + miscellaneous;
     const finalTotal = totalWithTax - discount - advance;
 
-    const fmt = (n) => `₹${n.toFixed(2)}`;
+    const fmt = (n) => `₹${n.toFixed(2)} `;
 
     return (
       <table className="w-full border-collapse mb-4 text-sm">
@@ -803,7 +1472,7 @@ const HotelDashboard = () => {
     const sgst = parseFloat(bill.sgst) || 0;
     const discount = parseFloat(bill.discount) || 0;
     const advance = parseFloat(bill.advance) || 0;
-    // Exclude miscellaneous from taxable amount (restaurant charges already include tax)
+
     const taxableSubtotal = roomRent + extraCharges;
     const subtotal = roomRent + extraCharges + miscellaneous;
     const cgstAmount = taxableSubtotal * (cgst / 100);
@@ -1011,7 +1680,7 @@ const HotelDashboard = () => {
             <div className="flex items-center w-full sm:w-auto">
               <div className="flex items-center mr-3 sm:mr-4">
                 <img
-                  src={`/${hotel?.username || 'estay'}.png`}
+                  src={`/ ${hotel?.username || 'estay'}.png`}
                   alt="Hotel Logo"
                   className="h-8 w-8 sm:h-10 sm:w-10 rounded-lg object-cover border-2 border-gray-200"
                 />
@@ -1074,54 +1743,83 @@ const HotelDashboard = () => {
         {/* Bills List Section */}
         <div className="bg-white rounded-lg shadow-md">
           <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-200">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-              <h2 className="text-base sm:text-lg font-semibold text-gray-900 flex items-center">
-                <svg className="w-4 h-4 sm:w-5 sm:h-5 mr-2 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
-                </svg>
-                <span className="truncate">Recent Bills</span>
-              </h2>
-
-              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full sm:w-auto">
-                <span className="text-xs sm:text-sm text-gray-500 order-first sm:order-none">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              {/* Left Side: Title and Page Info */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <h2 className="text-base sm:text-lg font-semibold text-gray-900 flex items-center">
+                  <svg className="w-4 h-4 sm:w-5 sm:h-5 mr-2 text-blue-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+                  </svg>
+                  <span className="truncate">Recent Bills</span>
+                </h2>
+                <span className="text-xs sm:text-sm text-gray-500 sm:border-l sm:border-gray-300 sm:pl-3 whitespace-nowrap">
                   Page {currentPage} of {totalPages} ({totalBills} total bills)
                 </span>
+              </div>
 
-                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full sm:w-auto">
-                  <div className="flex items-center w-full sm:w-auto">
-                    <label htmlFor="arrivalDateFilter" className="mr-2 text-xs sm:text-sm font-medium text-gray-700 whitespace-nowrap">Filter:</label>
-                    <input
-                      id="arrivalDateFilter"
-                      type="date"
-                      value={arrivalDateFilter}
-                      onChange={(e) => {
-                        dispatch(setFilters({ arrivalDateFilter: e.target.value }));
-                        fetchBills(1, e.target.value);
+              {/* Right Side: Filters and Buttons */}
+              <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
+                {/* Filter Input */}
+                <div className="flex items-center w-full sm:w-auto">
+                  <label htmlFor="arrivalDateFilter" className="mr-2 text-xs sm:text-sm font-medium text-gray-700 whitespace-nowrap">Filter:</label>
+                  <input
+                    id="arrivalDateFilter"
+                    type="date"
+                    value={arrivalDateFilter}
+                    onChange={(e) => {
+                      dispatch(setFilters({ arrivalDateFilter: e.target.value }));
+                      fetchBills(1, e.target.value);
+                    }}
+                    className="border border-gray-300 rounded-md px-2 sm:px-3 py-1.5 text-xs sm:text-sm focus:ring-blue-500 focus:border-blue-500 outline-none w-full sm:w-auto"
+                  />
+                  {arrivalDateFilter && (
+                    <button
+                      onClick={() => {
+                        dispatch(setFilters({ arrivalDateFilter: "" }));
+                        fetchBills(1, "");
                       }}
-                      className="border border-gray-300 rounded-md px-2 sm:px-3 py-1.5 text-xs sm:text-sm focus:ring-blue-500 focus:border-blue-500 outline-none w-full sm:w-auto"
-                    />
-                    {arrivalDateFilter && (
-                      <button
-                        onClick={() => {
-                          dispatch(setFilters({ arrivalDateFilter: "" }));
-                          fetchBills(1, "");
-                        }}
-                        className="ml-2 text-gray-400 hover:text-red-500 transition-colors"
-                        title="Clear Filter"
-                      >
-                        <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                      </button>
-                    )}
-                  </div>
+                      className="ml-2 text-gray-400 hover:text-red-500 transition-colors"
+                      title="Clear Filter"
+                    >
+                      <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  )}
+                </div>
+
+                {/* Actions Buttons Group */}
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                  <button
+                    onClick={handleOpenDailyRooms}
+                    className="flex-1 sm:flex-initial bg-indigo-600 text-white px-3 sm:px-4 py-2 rounded-md hover:bg-indigo-700 transition-colors duration-200 font-medium flex items-center justify-center gap-1.5 shadow-sm cursor-pointer text-xs sm:text-sm whitespace-nowrap"
+                    style={{ backgroundColor: '#4f46e5', color: 'white' }}
+                  >
+                    <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                    Daily Room Sheet
+                  </button>
+
+                  {userRole === 'admin' && (
+                    <button
+                      onClick={handleOpenReports}
+                      className="flex-1 sm:flex-initial bg-blue-600 text-white px-3 sm:px-4 py-2 rounded-md hover:bg-blue-700 transition-colors duration-200 font-medium flex items-center justify-center gap-1.5 shadow-sm text-xs sm:text-sm whitespace-nowrap"
+                      style={{ backgroundColor: '#2563eb', color: 'white' }}
+                    >
+                      <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                      </svg>
+                      Reports & Analytics
+                    </button>
+                  )}
 
                   <button
                     onClick={() => setShowCreateForm(!showCreateForm)}
-                    className="w-full sm:w-auto bg-green-600 text-white px-3 sm:px-4 py-2 rounded-md hover:bg-green-700 transition-colors duration-200 font-medium flex items-center justify-center"
+                    className="flex-1 sm:flex-initial bg-green-600 text-white px-3 sm:px-4 py-2 rounded-md hover:bg-green-700 transition-colors duration-200 font-medium flex items-center justify-center text-xs sm:text-sm whitespace-nowrap"
                     style={{ backgroundColor: '#16a34a', color: 'white' }}
                   >
-                    <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg className="w-4 h-4 mr-2 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                     </svg>
                     {showCreateForm ? 'Hide Form' : 'Create Bill'}
@@ -1235,7 +1933,7 @@ const HotelDashboard = () => {
                           className={`px-3 py-1 rounded border text-sm ${currentPage === index + 1
                             ? 'bg-blue-600 text-white border-blue-600'
                             : 'border-gray-300 hover:bg-gray-50'
-                            }`}
+                            } `}
                         >
                           {index + 1}
                         </button>
@@ -1255,6 +1953,274 @@ const HotelDashboard = () => {
             )}
           </div>
         </div>
+
+        {/* Reports & Analytics Modal */}
+        {showReportsModal && userRole === 'admin' && (
+          <div className="fixed inset-0 bg-black bg-opacity-65 flex items-center justify-center p-4 z-50 animate-fadeIn">
+            <div className="bg-white rounded-2xl w-full max-w-7xl max-h-[92vh] overflow-y-auto shadow-2xl border border-gray-100 flex flex-col">
+              {/* Modal Header */}
+              <div className="sticky top-0 bg-slate-900 text-white border-b border-slate-800 p-5 z-20 flex items-center justify-between rounded-t-2xl">
+                <div className="flex items-center gap-3">
+                  <svg className="w-6 h-6 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                  </svg>
+                  <div>
+                    <h2 className="text-xl font-bold tracking-tight text-white">Reports & Analytics</h2>
+                    <p className="text-xs text-slate-400 mt-0.5">Analyze occupancy, room nights, and hotel revenue trends</p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setShowReportsModal(false)}
+                  className="text-slate-400 hover:text-white transition-colors bg-slate-800 hover:bg-slate-700 p-2 rounded-full cursor-pointer"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+
+              {isLoadingReports ? (
+                <div className="flex-1 flex flex-col justify-center items-center py-20 gap-4">
+                  <div className="animate-spin rounded-full h-12 w-12 border-4 border-slate-200 border-t-blue-600"></div>
+                  <p className="text-gray-500 font-medium">Aggregating report data...</p>
+                </div>
+              ) : (
+                <div className="p-6 flex flex-col lg:flex-row gap-6">
+
+                  {/* Left Panel: Settings & Summary */}
+                  <div className="w-full lg:w-1/3 flex flex-col gap-6">
+                    {/* Settings Card */}
+                    <div className="bg-slate-50 rounded-xl p-5 border border-slate-100">
+                      <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wider mb-4">Report Configuration</h3>
+                      <div className="space-y-4">
+                        {/* Daily Range Selector */}
+                        {reportTab === "daily" && (
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-600 mb-1.5">TIME HORIZON</label>
+                            <div className="grid grid-cols-2 gap-2">
+                              <button
+                                onClick={() => setReportDaysRange(7)}
+                                className={`py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${reportDaysRange === 7
+                                  ? "bg-slate-900 text-white border-slate-900"
+                                  : "bg-white text-slate-600 border-gray-200 hover:bg-slate-100"
+                                  }`}
+                              >
+                                Past 7 Days
+                              </button>
+                              <button
+                                onClick={() => setReportDaysRange(30)}
+                                className={`py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${reportDaysRange === 30
+                                  ? "bg-slate-900 text-white border-slate-900"
+                                  : "bg-white text-slate-600 border-gray-200 hover:bg-slate-100"
+                                  }`}
+                              >
+                                Past 30 Days
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Summary Statistics Card */}
+                    <div className="bg-slate-900 rounded-xl p-5 text-white shadow-lg">
+                      <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">Period Overview Summary</h3>
+
+                      {(() => {
+                        const currentData = reportTab === "daily"
+                          ? getDailyData(reportBills, reportDaysRange, reportTotalRooms)
+                          : reportTab === "weekly"
+                            ? getWeeklyData(reportBills, 12, reportTotalRooms)
+                            : getMonthlyData(reportBills, 12, reportTotalRooms);
+
+                        const totalRevenue = currentData.reduce((sum, item) => sum + item.revenue, 0);
+                        const avgOccupancy = currentData.length > 0
+                          ? (currentData.reduce((sum, item) => sum + (item.occupiedCount !== undefined ? item.occupiedCount : item.avgOccupancy), 0) / currentData.length)
+                          : 0;
+                        const avgOccupancyRate = currentData.length > 0
+                          ? (currentData.reduce((sum, item) => sum + item.occupancyRate, 0) / currentData.length)
+                          : 0;
+                        const peakOccupancy = currentData.length > 0
+                          ? Math.max(...currentData.map(item => item.occupiedCount !== undefined ? item.occupiedCount : item.avgOccupancy))
+                          : 0;
+
+                        return (
+                          <div className="space-y-4">
+                            <div className="border-b border-slate-700 pb-3">
+                              <span className="text-[10px] text-slate-400 block font-semibold tracking-wider">TOTAL REVENUE GENERATED</span>
+                              <div className="text-3xl font-extrabold text-blue-400 mt-1">₹{totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-4">
+                              <div>
+                                <span className="text-[10px] text-slate-400 block font-semibold tracking-wider">AVG OCCUPANCY</span>
+                                <div className="text-lg font-bold mt-1 text-slate-100">{avgOccupancy.toFixed(1)} Rooms</div>
+                                <span className="text-[10px] text-emerald-400 font-semibold">{Math.round(avgOccupancyRate)}% Avg Rate</span>
+                              </div>
+                              <div>
+                                <span className="text-[10px] text-slate-400 block font-semibold tracking-wider">PEAK OCCUPANCY</span>
+                                <div className="text-lg font-bold mt-1 text-slate-100">{peakOccupancy.toFixed(0)} Rooms</div>
+                                <span className="text-[10px] text-slate-400">In this period</span>
+                              </div>
+                            </div>
+
+                            <div className="pt-3 border-t border-slate-700 flex flex-col sm:flex-row gap-2">
+                              <button
+                                onClick={() => generatePDFReport(reportTab, currentData, reportTotalRooms)}
+                                className="flex-1 py-2 px-3 bg-blue-600 text-white text-xs font-bold rounded-lg hover:bg-blue-500 transition-all flex items-center justify-center gap-1.5 shadow cursor-pointer"
+                              >
+                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 00-2 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                                </svg>
+                                Print / PDF
+                              </button>
+                              <button
+                                onClick={() => downloadCSVReport(reportTab, currentData, reportTotalRooms)}
+                                className="flex-1 py-2 px-3 bg-slate-700 text-white text-xs font-bold rounded-lg hover:bg-slate-600 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                              >
+                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                                </svg>
+                                Export CSV
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  </div>
+
+                  {/* Right Panel: Tabs, Charts & Tables */}
+                  <div className="w-full lg:w-2/3 flex flex-col gap-6">
+                    {/* Tabs Selection */}
+                    <div className="flex border-b border-gray-200">
+                      <button
+                        onClick={() => setReportTab("daily")}
+                        className={`pb-3 px-6 text-sm font-bold border-b-2 transition-all cursor-pointer ${reportTab === "daily"
+                          ? "border-blue-600 text-blue-600"
+                          : "border-transparent text-gray-500 hover:text-gray-700"
+                          }`}
+                      >
+                        Daily Trend
+                      </button>
+                      <button
+                        onClick={() => setReportTab("weekly")}
+                        className={`pb-3 px-6 text-sm font-bold border-b-2 transition-all cursor-pointer ${reportTab === "weekly"
+                          ? "border-blue-600 text-blue-600"
+                          : "border-transparent text-gray-500 hover:text-gray-700"
+                          }`}
+                      >
+                        Weekly Summary
+                      </button>
+                      <button
+                        onClick={() => setReportTab("monthly")}
+                        className={`pb-3 px-6 text-sm font-bold border-b-2 transition-all cursor-pointer ${reportTab === "monthly"
+                          ? "border-blue-600 text-blue-600"
+                          : "border-transparent text-gray-500 hover:text-gray-700"
+                          }`}
+                      >
+                        Monthly Performance
+                      </button>
+                    </div>
+
+                    {/* Rendering Charts & Table */}
+                    {(() => {
+                      const currentData = reportTab === "daily"
+                        ? getDailyData(reportBills, reportDaysRange, reportTotalRooms)
+                        : reportTab === "weekly"
+                          ? getWeeklyData(reportBills, 12, reportTotalRooms)
+                          : getMonthlyData(reportBills, 12, reportTotalRooms);
+
+                      return (
+                        <div className="space-y-6">
+                          {/* Two Premium Charts */}
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <PremiumChart
+                              data={currentData}
+                              type={reportTab === "daily" ? "area" : "bar"}
+                              yKey="occupancyRate"
+                              title="Occupancy Rate"
+                              colorStart="#3b82f6"
+                              colorEnd="#60a5fa"
+                              suffix="%"
+                            />
+                            <PremiumChart
+                              data={currentData}
+                              type="bar"
+                              yKey="revenue"
+                              title="Revenue Generated"
+                              colorStart="#10b981"
+                              colorEnd="#34d399"
+                            />
+                          </div>
+
+                          {/* Detailed breakdown table */}
+                          <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+                            <div className="px-5 py-4 border-b border-gray-200 bg-slate-50 flex items-center justify-between">
+                              <h4 className="text-sm font-bold text-slate-800 uppercase tracking-wider">Tabular Details</h4>
+                              <span className="text-xs font-semibold text-slate-500">{currentData.length} records</span>
+                            </div>
+                            <div className="overflow-x-auto max-h-72">
+                              <table className="w-full border-collapse text-left text-xs">
+                                <thead>
+                                  <tr className="border-b border-gray-200 bg-slate-100 sticky top-0 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                                    <th className="py-2.5 px-4">Period</th>
+                                    <th className="py-2.5 px-4 text-center">Occupancy Rate</th>
+                                    <th className="py-2.5 px-4 text-center">Occupied Rooms</th>
+                                    {reportTab === "daily" && <th className="py-2.5 px-4">Rooms Occupied</th>}
+                                    {reportTab === "daily" && <th className="py-2.5 px-4">Active Guests</th>}
+                                    {reportTab !== "daily" && <th className="py-2.5 px-4 text-center">Total Bookings</th>}
+                                    <th className="py-2.5 px-4 text-right">Revenue</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-100 font-medium">
+                                  {currentData.slice().reverse().map((item, idx) => (
+                                    <tr key={idx} className="hover:bg-slate-50 transition-colors">
+                                      <td className="py-3 px-4 text-slate-900 font-bold">{item.fullFormattedDate || item.monthName || item.label}</td>
+                                      <td className="py-3 px-4 text-center">
+                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${item.occupancyRate >= 75
+                                          ? "bg-emerald-100 text-emerald-800"
+                                          : item.occupancyRate >= 40
+                                            ? "bg-blue-100 text-blue-800"
+                                            : "bg-slate-100 text-slate-600"
+                                          }`}>
+                                          {item.occupancyRate}%
+                                        </span>
+                                      </td>
+                                      <td className="py-3 px-4 text-center font-semibold text-slate-700">
+                                        {item.occupiedCount !== undefined ? item.occupiedCount : item.avgOccupancy} / {reportTotalRooms}
+                                      </td>
+                                      {reportTab === "daily" && (
+                                        <td className="py-3 px-4 font-mono text-slate-600">{item.occupiedRooms.join(", ") || "—"}</td>
+                                      )}
+                                      {reportTab === "daily" && (
+                                        <td className="py-3 px-4 text-slate-600 truncate max-w-[150px]" title={item.guests.map(g => g.guestName).join(", ")}>
+                                          {item.guests.map(g => g.guestName).slice(0, 2).join(", ") + (item.guests.length > 2 ? "..." : "") || "—"}
+                                        </td>
+                                      )}
+                                      {reportTab !== "daily" && (
+                                        <td className="py-3 px-4 text-center font-semibold text-slate-700">{item.checkInsCount} Bookings</td>
+                                      )}
+                                      <td className="py-3 px-4 text-right font-bold text-slate-900">
+                                        ₹{(item.revenue || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                </div>
+              )}
+
+            </div>
+          </div>
+        )}
 
         {/* Create Bill Form - Overlay */}
         {showCreateForm && (
@@ -1607,205 +2573,7 @@ const HotelDashboard = () => {
         )}
       </div>
 
-      {/* Bill Details Modal */}
-      {isModalOpen && selectedBill && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg w-full max-w-6xl max-h-[90vh] overflow-y-auto">
-            <div className="sticky top-0 bg-white border-b border-gray-200 p-6 z-10">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xl font-semibold text-gray-900">Bill Details</h2>
-                <button
-                  onClick={closeModal}
-                  className="text-gray-400 hover:text-gray-600 transition-colors"
-                >
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
-            </div>
 
-            <div className="flex flex-row">
-              {/* Left Side - Bill Details */}
-              <div className="flex-1 p-6 border-r border-gray-200 min-w-0">
-                <h3 className="text-lg font-medium text-gray-900 mb-4">Bill Information</h3>
-                <div className="space-y-4">
-                  <div>
-                    <p className="text-sm text-gray-500">Bill Number</p>
-                    <p className="text-lg font-medium text-gray-900">#{selectedBill.billNumber || 'N/A'}</p>
-                  </div>
-
-                  <div>
-                    <p className="text-sm text-gray-500">Guest Name</p>
-                    <p className="text-lg font-medium text-gray-900">{selectedBill.guestName}</p>
-                  </div>
-
-                  {selectedBill.companyName && (
-                    <div>
-                      <p className="text-sm text-gray-500">Company/Organization</p>
-                      <p className="text-lg font-medium text-gray-900">{selectedBill.companyName}</p>
-                    </div>
-                  )}
-
-                  {selectedBill.companyGstNumber && (
-                    <div>
-                      <p className="text-sm text-gray-500">Company GST Number</p>
-                      <p className="text-lg font-medium text-gray-900">{selectedBill.companyGstNumber}</p>
-                    </div>
-                  )}
-
-                  <div>
-                    <p className="text-sm text-gray-500">Room Rent</p>
-                    <p className="text-lg font-medium text-gray-900">₹{parseFloat(selectedBill.roomRent || 0).toFixed(2)}</p>
-                  </div>
-
-                  {parseFloat(selectedBill.extraCharges) > 0 && (
-                    <div>
-                      <p className="text-sm text-gray-500">Extra Charges</p>
-                      <p className="text-lg font-medium text-gray-900">₹{parseFloat(selectedBill.extraCharges).toFixed(2)}</p>
-                    </div>
-                  )}
-
-                  {parseFloat(selectedBill.miscellaneous) > 0 && (
-                    <div>
-                      <p className="text-sm text-gray-500">Restaurant Amount</p>
-                      <p className="text-lg font-medium text-gray-900">₹{parseFloat(selectedBill.miscellaneous).toFixed(2)}</p>
-                    </div>
-                  )}
-
-                  <div>
-                    <p className="text-sm text-gray-500">CGST / SGST</p>
-                    <p className="text-lg font-medium text-gray-900">{selectedBill.cgst}% / {selectedBill.sgst}%</p>
-                  </div>
-
-                  {parseFloat(selectedBill.discount) > 0 && (
-                    <div>
-                      <p className="text-sm text-gray-500">Discount</p>
-                      <p className="text-lg font-medium text-red-600">-₹{parseFloat(selectedBill.discount).toFixed(2)}</p>
-                    </div>
-                  )}
-
-                  {parseFloat(selectedBill.advance) > 0 && (
-                    <div>
-                      <p className="text-sm text-gray-500">Advance Paid</p>
-                      <p className="text-lg font-medium text-red-600">-₹{parseFloat(selectedBill.advance).toFixed(2)}</p>
-                    </div>
-                  )}
-
-                  <div>
-                    <p className="text-sm text-gray-500">Balance Due</p>
-                    <p className="text-2xl font-bold text-green-600">₹{parseFloat(selectedBill.totalAmount).toFixed(2)}</p>
-                  </div>
-
-                  <div>
-                    <p className="text-sm text-gray-500">Payment Method</p>
-                    <p className="text-lg font-medium text-gray-900">{getPaymentMethodName(selectedBill.paymentMethod)}</p>
-                  </div>
-
-                  {(selectedBill.roomNo || selectedBill.roomNumber) && (
-                    <div>
-                      <p className="text-sm text-gray-500">Room Number</p>
-                      <p className="text-lg font-medium text-gray-900">{selectedBill.roomNo || selectedBill.roomNumber}</p>
-                    </div>
-                  )}
-
-                  {selectedBill.thirdParty && (
-                    <div>
-                      <p className="text-sm text-gray-500">Third Party Booking</p>
-                      <p className="text-lg font-medium text-gray-900">{selectedBill.thirdParty}</p>
-                    </div>
-                  )}
-
-                  {selectedBill.mealPlan && (
-                    <div>
-                      <p className="text-sm text-gray-500">Meal Plan</p>
-                      <p className="text-lg font-medium text-gray-900">
-                        {selectedBill.mealPlan === 'MAP' ? 'MAP (Modified American Plan)' : selectedBill.mealPlan === 'CP' ? 'CP (Continental Plan)' : 'AP (American Plan)'}
-                      </p>
-                    </div>
-                  )}
-
-                  {selectedBill.arrivalDate && (
-                    <div>
-                      <p className="text-sm text-gray-500">Arrival Date & Time</p>
-                      <p className="text-lg font-medium text-gray-900">
-                        {formatDate(selectedBill.arrivalDate)}
-                      </p>
-                    </div>
-                  )}
-
-                  {selectedBill.departureDate && (
-                    <div>
-                      <p className="text-sm text-gray-500">Departure Date & Time</p>
-                      <p className="text-lg font-medium text-gray-900">
-                        {formatDate(selectedBill.departureDate)}
-                      </p>
-                    </div>
-                  )}
-
-                  <div>
-                    <p className="text-sm text-gray-500">Status</p>
-                    <span className={`inline-block px-3 py-1 text-sm rounded-full ${selectedBill.status === 'paid'
-                      ? 'bg-green-100 text-green-800'
-                      : 'bg-yellow-100 text-yellow-800'
-                      }`}>
-                      {selectedBill.status || 'pending'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right Side - Bill Preview */}
-              <div className="flex-1 p-6 bg-gray-50">
-                <h3 className="text-lg font-medium text-gray-900 mb-4">Bill Preview</h3>
-                <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-                  {/* Hotel Header */}
-                  <div className="text-center border-b-2 border-gray-800 pb-4 mb-4">
-                    <h1 className="text-2xl font-bold text-gray-900">{hotel?.name || 'Hotel Name'}</h1>
-                    <p className="text-sm text-gray-600 mt-1">{hotel?.address || 'Hotel Address'}</p>
-                    <p className="text-sm text-gray-600">Phone: {hotel?.phone || '-'}, {hotel?.secondaryPhone || ''}</p>
-                    {hotel?.gstNumber && <p className="text-sm text-gray-600">GST: {hotel.gstNumber}</p>}
-                  </div>
-
-                  {/* Bill Info */}
-                  <div className="flex justify-between mb-4">
-                    <div>
-                      <p className="text-sm text-gray-600">Bill Number:</p>
-                      <p className="font-medium">#{selectedBill.billNumber || 'N/A'}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm text-gray-600">Date:</p>
-                      <p className="font-medium">{formatDate(new Date())}</p>
-                    </div>
-                  </div>
-
-                  {/* Customer Info */}
-                  <div className="mb-4">
-                    <p className="text-sm text-gray-600">Guest Details:</p>
-                    <p className="font-medium">{selectedBill.guestName || 'Guest Name'}</p>
-                    {selectedBill.companyName && <p className="text-sm">Company: {selectedBill.companyName}</p>}
-                    {selectedBill.companyGstNumber && <p className="text-sm">Company GST: {selectedBill.companyGstNumber}</p>}
-                    {(selectedBill.roomNo || selectedBill.roomNumber) && (
-                      <p className="text-sm">Room: {selectedBill.roomNo || selectedBill.roomNumber}</p>
-                    )}
-                    {selectedBill.arrivalDate && <p className="text-sm">Arrival: {formatDate(selectedBill.arrivalDate)}</p>}
-                    {selectedBill.departureDate && <p className="text-sm">Departure: {formatDate(selectedBill.departureDate)}</p>}
-                    {selectedBill.paymentMethod && <p className="text-sm">Payment Method: {getPaymentMethodName(selectedBill.paymentMethod)}</p>}
-                  </div>
-
-                  {/* ✅ Full breakdown table for view modal */}
-                  <BillBreakdownTable bill={selectedBill} />
-
-                  {/* Footer */}
-                  <div className="text-center mt-6 pt-4 border-t">
-                    <p className="text-sm text-gray-600 italic">Thank you for staying with us!</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
       {/* ── EDIT BILL MODAL ─────────────────────────────────────── */}
       {isEditModalOpen && editingBill && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
@@ -2123,13 +2891,119 @@ const HotelDashboard = () => {
         </div>
       )}
 
+      {/* Daily Room Occupancy Modal */}
+      {showDailyRoomsModal && (
+        <div className="fixed inset-0 bg-slate-900 bg-opacity-70 flex items-center justify-center p-4 z-50 backdrop-blur-sm transition-all">
+          <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl border border-slate-100 overflow-hidden transform scale-100 transition-all duration-300">
+            {/* Modal Header */}
+            <div className="p-6 bg-slate-900 text-white flex justify-between items-center">
+              <div>
+                <h2 className="text-xl font-bold tracking-tight">Daily Room Occupancy Sheet</h2>
+                <p className="text-xs text-slate-300 mt-1">Select any date to see and download the occupied rooms & guests list.</p>
+              </div>
+              <button
+                onClick={() => setShowDailyRoomsModal(false)}
+                className="text-slate-400 hover:text-white rounded-lg p-1.5 hover:bg-slate-800 transition-colors"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            {/* Modal Content */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              {/* Date Selector Row */}
+              <div className="bg-slate-50 rounded-xl p-4 border border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex-1">
+                  <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">Select Date</label>
+                  <input
+                    type="date"
+                    value={occupancyDate}
+                    onChange={(e) => setOccupancyDate(e.target.value)}
+                    className="w-full max-w-xs px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium"
+                  />
+                </div>
+
+                {/* Download Actions */}
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => downloadDailyRoomsPDF(occupancyDate, getOccupancySheetData(reportBills, occupancyDate))}
+                    className="flex-1 sm:flex-initial px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-semibold text-sm flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4" />
+                    </svg>
+                    Print PDF
+                  </button>
+                  <button
+                    onClick={() => downloadDailyRoomsCSV(occupancyDate, getOccupancySheetData(reportBills, occupancyDate))}
+                    className="flex-1 sm:flex-initial px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors font-semibold text-sm flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    CSV Sheet
+                  </button>
+                </div>
+              </div>
+
+              {/* Preview Table */}
+              <div>
+                <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wider mb-3">Room occupancy preview</h3>
+                <div className="border border-slate-100 rounded-xl overflow-hidden shadow-inner max-h-80 overflow-y-auto">
+                  {getOccupancySheetData(reportBills, occupancyDate).length === 0 ? (
+                    <div className="p-8 text-center text-slate-500 text-sm bg-slate-50 font-medium">
+                      No rooms are occupied on {new Date(occupancyDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' })}.
+                    </div>
+                  ) : (
+                    <table className="w-full border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-100 bg-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-wider sticky top-0">
+                          <th className="py-2.5 px-4 text-center" style={{ width: '10%' }}>Room No</th>
+                          <th className="py-2.5 px-4">Guest Name</th>
+                          <th className="py-2.5 px-4">Company</th>
+                          <th className="py-2.5 px-4">Check-in Date</th>
+                          <th className="py-2.5 px-4">Check-out Date</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100 font-medium bg-white">
+                        {getOccupancySheetData(reportBills, occupancyDate).map((item, idx) => (
+                          <tr key={idx} className="hover:bg-slate-50 transition-colors">
+                            <td className="py-3 px-4 text-center font-bold text-indigo-600 bg-indigo-50/30">Room {item.roomNo}</td>
+                            <td className="py-3 px-4 text-slate-900 font-bold">{item.guestName}</td>
+                            <td className="py-3 px-4 text-slate-600 font-medium">{item.companyName}</td>
+                            <td className="py-3 px-4 text-slate-600 font-medium">{formatDate(item.arrivalDate)}</td>
+                            <td className="py-3 px-4 text-slate-600 font-medium">{formatDate(item.departureDate)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end">
+              <button
+                onClick={() => setShowDailyRoomsModal(false)}
+                className="px-5 py-2 bg-slate-700 hover:bg-slate-800 text-white rounded-lg transition-colors font-semibold text-sm cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Custom Toast Notification */}
       {toast.visible && (
         <div
           className={`fixed top-4 right-4 z-50 p-4 rounded-lg shadow-lg transform transition-all duration-300 ${toast.type === 'success'
             ? 'bg-green-500 text-white'
             : 'bg-red-500 text-white'
-            }`}
+            } `}
           style={{
             animation: 'slideIn 0.3s ease-out'
           }}
@@ -2150,17 +3024,232 @@ const HotelDashboard = () => {
       )}
 
       <style jsx="true">{`
-        @keyframes slideIn {
+    @keyframes slideIn {
           from {
-            transform: translateX(100%);
-            opacity: 0;
-          }
+        transform: translateX(100 %);
+        opacity: 0;
+      }
           to {
-            transform: translateX(0);
-            opacity: 1;
-          }
-        }
-      `}</style>
+        transform: translateX(0);
+        opacity: 1;
+      }
+    }
+    `}</style>
+    </div>
+  );
+};
+
+const PremiumChart = ({ data, type, yKey, title, colorStart, colorEnd, suffix = "" }) => {
+  const [activeItem, setActiveItem] = useState(null);
+
+  if (!data || data.length === 0) return null;
+
+  const width = 600;
+  const height = 260;
+  const paddingLeft = 55;
+  const paddingRight = 20;
+  const paddingTop = 30;
+  const paddingBottom = 40;
+
+  const chartWidth = width - paddingLeft - paddingRight;
+  const chartHeight = height - paddingTop - paddingBottom;
+
+  const values = data.map(item => item[yKey] || 0);
+  const maxVal = Math.max(...values, 1);
+  const maxValue = yKey === "occupancyRate" ? 100 : Math.ceil(maxVal * 1.1); // add 10% headroom
+
+  const getX = (index) => {
+    if (data.length <= 1) return paddingLeft + chartWidth / 2;
+    return paddingLeft + (index / (data.length - 1)) * chartWidth;
+  };
+
+  const getY = (value) => {
+    return height - paddingBottom - (value / maxValue) * chartHeight;
+  };
+
+  // Area and Line path definition
+  let pointsStr = "";
+  let areaPointsStr = "";
+
+  if (data.length > 0) {
+    const pts = data.map((item, idx) => `${getX(idx)},${getY(item[yKey] || 0)}`);
+    pointsStr = pts.join(" ");
+    areaPointsStr = `${getX(0)},${height - paddingBottom} ` + pointsStr + ` ${getX(data.length - 1)},${height - paddingBottom}`;
+  }
+
+  // Grid lines
+  const gridCount = 4;
+  const gridLines = [];
+  for (let i = 0; i <= gridCount; i++) {
+    const val = (maxValue / gridCount) * i;
+    gridLines.push({
+      y: getY(val),
+      label: yKey === "occupancyRate" ? `${Math.round(val)}${suffix}` : `₹${Math.round(val)}`
+    });
+  }
+
+  return (
+    <div className="relative bg-white rounded-xl shadow-inner border border-gray-100 p-4">
+      <h4 className="text-sm font-semibold text-gray-700 mb-3">{title}</h4>
+      <div className="relative">
+        <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto overflow-visible">
+          <defs>
+            <linearGradient id={`grad-${yKey}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={colorStart} stopOpacity="0.4" />
+              <stop offset="100%" stopColor={colorEnd} stopOpacity="0.0" />
+            </linearGradient>
+            <linearGradient id={`barGrad-${yKey}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={colorStart} stopOpacity="1" />
+              <stop offset="100%" stopColor={colorEnd} stopOpacity="0.8" />
+            </linearGradient>
+          </defs>
+
+          {/* Grid lines */}
+          {gridLines.map((line, idx) => (
+            <g key={idx}>
+              <line
+                x1={paddingLeft}
+                y1={line.y}
+                x2={width - paddingRight}
+                y2={line.y}
+                stroke="#f1f5f9"
+                strokeWidth="1.5"
+                strokeDasharray="4 4"
+              />
+              <text
+                x={paddingLeft - 10}
+                y={line.y + 4}
+                textAnchor="end"
+                fill="#94a3b8"
+                fontSize="10"
+                className="font-medium"
+              >
+                {line.label}
+              </text>
+            </g>
+          ))}
+
+          {/* Main Area / Bars */}
+          {type === "area" ? (
+            <>
+              {/* Area fill */}
+              <polygon points={areaPointsStr} fill={`url(#grad-${yKey})`} />
+
+              {/* Stroke line */}
+              <polyline
+                points={pointsStr}
+                fill="none"
+                stroke={colorStart}
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+
+              {/* Data points */}
+              {data.map((item, idx) => {
+                const cx = getX(idx);
+                const cy = getY(item[yKey] || 0);
+                const isActive = activeItem === idx;
+                return (
+                  <circle
+                    key={idx}
+                    cx={cx}
+                    cy={cy}
+                    r={isActive ? 6 : 4}
+                    fill={isActive ? colorStart : "#ffffff"}
+                    stroke={colorStart}
+                    strokeWidth="2.5"
+                    className="transition-all duration-150 cursor-pointer"
+                    onMouseEnter={() => setActiveItem(idx)}
+                    onMouseLeave={() => setActiveItem(null)}
+                  />
+                );
+              })}
+            </>
+          ) : (
+            // Bar Chart
+            <>
+              {data.map((item, idx) => {
+                const barWidth = Math.max(8, Math.min(24, chartWidth / data.length * 0.5));
+                const cx = getX(idx);
+                const yVal = item[yKey] || 0;
+                const cy = getY(yVal);
+                const barHeight = height - paddingBottom - cy;
+                const isActive = activeItem === idx;
+
+                return (
+                  <rect
+                    key={idx}
+                    x={cx - barWidth / 2}
+                    y={cy}
+                    width={barWidth}
+                    height={barHeight}
+                    fill={isActive ? colorStart : `url(#barGrad-${yKey})`}
+                    rx="3"
+                    className="transition-all duration-200 cursor-pointer hover:opacity-100"
+                    onMouseEnter={() => setActiveItem(idx)}
+                    onMouseLeave={() => setActiveItem(null)}
+                  />
+                );
+              })}
+            </>
+          )}
+
+          {/* X Axis Labels */}
+          {data.map((item, idx) => {
+            const showLabel = data.length <= 10 || idx % Math.ceil(data.length / 8) === 0 || idx === data.length - 1;
+            if (!showLabel) return null;
+
+            return (
+              <text
+                key={idx}
+                x={getX(idx)}
+                y={height - paddingBottom + 18}
+                textAnchor="middle"
+                fill="#94a3b8"
+                fontSize="9"
+                className="font-medium"
+              >
+                {item.formattedDate || item.label}
+              </text>
+            );
+          })}
+        </svg>
+
+        {/* Tooltip Overlay */}
+        {activeItem !== null && (
+          <div
+            className="absolute z-20 bg-slate-900 text-white rounded-lg shadow-xl px-3 py-2 text-xs transition-all pointer-events-none"
+            style={{
+              left: `${(getX(activeItem) / width) * 100}%`,
+              top: `${(getY(data[activeItem][yKey]) / height) * 100 - 15}%`,
+              transform: 'translate(-50%, -100%)'
+            }}
+          >
+            <div className="font-semibold text-slate-300">{data[activeItem].fullFormattedDate || data[activeItem].monthName || data[activeItem].label}</div>
+            <div className="mt-1 flex items-center justify-between gap-4">
+              <span className="text-slate-400">{title}:</span>
+              <span className="font-bold text-white">
+                {yKey === "occupancyRate" ? `${data[activeItem][yKey]}%` : `₹${data[activeItem][yKey].toLocaleString('en-IN')}`}
+              </span>
+            </div>
+            {yKey === "occupancyRate" && (
+              <div className="flex items-center justify-between gap-4 text-[10px] text-slate-400">
+                <span>Rooms Occupied:</span>
+                <span className="font-medium text-slate-200">
+                  {data[activeItem].occupiedCount !== undefined ? data[activeItem].occupiedCount : data[activeItem].avgOccupancy} Rooms
+                </span>
+              </div>
+            )}
+            {data[activeItem].checkInsCount !== undefined && (
+              <div className="flex items-center justify-between gap-4 text-[10px] text-slate-400">
+                <span>New Bookings:</span>
+                <span className="font-medium text-slate-200">{data[activeItem].checkInsCount} Stays</span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

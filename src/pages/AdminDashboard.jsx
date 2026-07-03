@@ -13,6 +13,7 @@ const AdminDashboard = () => {
     phone: "",
     secondaryPhone: "",
     gstNumber: "",
+    roomsLimit: "",
   });
   const [editingHotel, setEditingHotel] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -36,6 +37,7 @@ const AdminDashboard = () => {
       phone: "",
       secondaryPhone: "",
       gstNumber: "",
+      roomsLimit: "",
     });
   };
 
@@ -200,6 +202,17 @@ const AdminDashboard = () => {
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   />
                 </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Number of Rooms Limit</label>
+                  <input
+                    type="number"
+                    placeholder="Enter max rooms limit (e.g. 20)"
+                    value={newHotel.roomsLimit}
+                    onChange={(e) => setNewHotel({ ...newHotel, roomsLimit: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  />
+                </div>
                 
                 <button
                   onClick={createHotel}
@@ -283,6 +296,15 @@ const AdminDashboard = () => {
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7m2 5c-5.523 0-10-4.477-10-10S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z" />
                             </svg>
                             GST: {hotel.gstNumber}
+                          </div>
+                        )}
+                        
+                        {hotel.roomsLimit > 0 && (
+                          <div className="mt-2 text-sm text-gray-600">
+                            <svg className="inline w-4 h-4 mr-1 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                            </svg>
+                            Rooms Limit: {hotel.roomsLimit}
                           </div>
                         )}
                         
@@ -399,6 +421,16 @@ const AdminDashboard = () => {
                     type="text"
                     value={editingHotel.gstNumber}
                     onChange={(e) => handleEditChange('gstNumber', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Number of Rooms Limit</label>
+                  <input
+                    type="number"
+                    value={editingHotel.roomsLimit || ""}
+                    onChange={(e) => handleEditChange('roomsLimit', e.target.value)}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   />
                 </div>
