@@ -1673,7 +1673,7 @@ const HotelDashboard = () => {
             <div className="flex items-center w-full sm:w-auto">
               <div className="flex items-center mr-3 sm:mr-4">
                 <img
-                  src={`/ ${hotel?.username || 'estay'}.png`}
+                  src={`/${hotel?.username || 'estay'}.png`}
                   alt="Hotel Logo"
                   className="h-8 w-8 sm:h-10 sm:w-10 rounded-lg object-cover border-2 border-gray-200"
                 />
