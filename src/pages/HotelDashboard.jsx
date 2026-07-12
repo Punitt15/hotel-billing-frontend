@@ -960,12 +960,6 @@ const HotelDashboard = () => {
       return;
     }
 
-    const roomNum = parseInt(newBill.roomNo);
-    if (hotel?.roomsLimit && hotel.roomsLimit > 0 && !isNaN(roomNum) && roomNum > hotel.roomsLimit) {
-      showToast(`Room number cannot exceed the hotel limit of ${hotel.roomsLimit}`, 'error');
-      return;
-    }
-
     setIsCreatingBill(true);
     const calculated = calculateTotalAmount(newBill);
     const billToSubmit = {
@@ -1322,14 +1316,6 @@ const HotelDashboard = () => {
       return;
     }
 
-    if (editingBill.roomNo) {
-      const roomNum = parseInt(editingBill.roomNo);
-      if (hotel?.roomsLimit && hotel.roomsLimit > 0 && !isNaN(roomNum) && roomNum > hotel.roomsLimit) {
-        alert(`Room number cannot exceed the hotel limit of ${hotel.roomsLimit}`);
-        return;
-      }
-    }
-
     const calculated = calculateTotalAmount(editingBill);
     const billToUpdate = {
       ...editingBill,
@@ -1343,11 +1329,18 @@ const HotelDashboard = () => {
       advance: parseFloat(editingBill.advance) || 0,
       totalAmount: parseFloat(calculated.finalTotal)
     };
-    await api.put(`/bills/${editingBill._id}`, billToUpdate);
-    setIsEditModalOpen(false);
-    setEditingBill(null);
-    fetchBills(currentPage);
-    fetchHotelDetails();
+    try {
+      await api.put(`/bills/${editingBill._id}`, billToUpdate);
+      setIsEditModalOpen(false);
+      setEditingBill(null);
+      fetchBills(currentPage);
+      fetchHotelDetails();
+      showToast("Bill updated successfully!", "success");
+    } catch (error) {
+      console.error("Error saving bill:", error);
+      const errorMessage = error.response?.data?.message || error.response?.data?.error || "Failed to update bill. Please try again.";
+      showToast(errorMessage, 'error');
+    }
   };
 
   const handlePageChange = (page) => {
