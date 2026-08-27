@@ -134,6 +134,9 @@ const HotelDashboard = () => {
 
   const getDateStr = (d) => {
     if (!d) return "";
+    if (typeof d === "string" && d.match(/^\d{4}-\d{2}-\d{2}/)) {
+      return d.substring(0, 10);
+    }
     const dateObj = new Date(d);
     if (isNaN(dateObj.getTime())) return "";
     const year = dateObj.getFullYear();
@@ -147,8 +150,8 @@ const HotelDashboard = () => {
     if (!arrival || !departure) return dates;
     const start = new Date(arrival);
     const end = new Date(departure);
-    const startDate = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-    const endDate = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+    const startDate = new Date(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate());
+    const endDate = new Date(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate());
     if (endDate <= startDate) {
       dates.push(getDateStr(startDate));
       return dates;
@@ -304,7 +307,7 @@ const HotelDashboard = () => {
       bills.forEach(bill => {
         if (bill.isDeleted) return;
         const arrDate = new Date(bill.arrivalDate);
-        if (arrDate.getFullYear() === year && arrDate.getMonth() === monthIndex) {
+        if (arrDate.getUTCFullYear() === year && arrDate.getUTCMonth() === monthIndex) {
           totalMonthRevenue += (parseFloat(bill.totalAmount) || 0) + (parseFloat(bill.advance) || 0);
           guests.push({
             guestName: bill.guestName,
@@ -752,11 +755,11 @@ const HotelDashboard = () => {
     if (!date) return '';
     const d = new Date(date);
     if (isNaN(d.getTime())) return '';
-    const day = String(d.getDate()).padStart(2, '0');
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const year = d.getFullYear();
-    const hours = d.getHours();
-    const minutes = String(d.getMinutes()).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const year = d.getUTCFullYear();
+    const hours = d.getUTCHours();
+    const minutes = String(d.getUTCMinutes()).padStart(2, '0');
     const ampm = hours >= 12 ? 'PM' : 'AM';
     const formattedHours = hours % 12 || 12;
     const timeStr = `${String(formattedHours).padStart(2, '0')}:${minutes} ${ampm}`;
@@ -781,7 +784,7 @@ const HotelDashboard = () => {
     if (ampm === "AM" && h === 12) h = 0;
     const hourStr = String(h).padStart(2, '0');
     const minuteStr = String(minute).padStart(2, '0');
-    return `${datePart}T${hourStr}:${minuteStr}:00`;
+    return `${datePart}T${hourStr}:${minuteStr}:00.000Z`;
   };
 
   const parseDateTime = (dateInput) => {
@@ -792,13 +795,13 @@ const HotelDashboard = () => {
     if (isNaN(d.getTime())) {
       return { datePart: "", hour: "12", minute: "00", ampm: "PM" };
     }
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
+    const year = d.getUTCFullYear();
+    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
     const datePart = `${year}-${month}-${day}`;
 
-    let h = d.getHours();
-    const minute = String(d.getMinutes()).padStart(2, '0');
+    let h = d.getUTCHours();
+    const minute = String(d.getUTCMinutes()).padStart(2, '0');
     const ampm = h >= 12 ? "PM" : "AM";
     let hour = h % 12;
     if (hour === 0) hour = 12;
