@@ -25,6 +25,7 @@ const HotelDashboard = () => {
     roomNo: "",
     arrivalDate: "",
     departureDate: "",
+    numberOfDays: 1,
     roomRent: "",
     extraCharges: "",
     miscellaneous: "",
@@ -967,6 +968,7 @@ const HotelDashboard = () => {
     const calculated = calculateTotalAmount(newBill);
     const billToSubmit = {
       ...newBill,
+      numberOfDays: parseInt(newBill.numberOfDays) || 1,
       roomRent: parseFloat(newBill.roomRent) || 0,
       extraCharges: parseFloat(newBill.extraCharges) || 0,
       miscellaneous: parseFloat(newBill.miscellaneous) || 0,
@@ -986,6 +988,7 @@ const HotelDashboard = () => {
         roomNo: "",
         arrivalDate: "",
         departureDate: "",
+        numberOfDays: 1,
         roomRent: "",
         extraCharges: "",
         miscellaneous: "",
@@ -1040,9 +1043,7 @@ const HotelDashboard = () => {
     const { rows, finalTotal } = buildBillTableHTML(bill);
     const logoUrl = `/${hotel?.username || 'estay'}.png`;
 
-    const stayDays = (bill.arrivalDate && bill.departureDate)
-      ? Math.max(1, Math.round((new Date(bill.departureDate) - new Date(bill.arrivalDate)) / (1000 * 60 * 60 * 24)))
-      : null;
+    const stayDays = bill.numberOfDays ? parseInt(bill.numberOfDays) : 1;
 
     const printWindow = window.open('', '_blank');
     printWindow.document.write(`
@@ -1322,6 +1323,7 @@ const HotelDashboard = () => {
     const calculated = calculateTotalAmount(editingBill);
     const billToUpdate = {
       ...editingBill,
+      numberOfDays: parseInt(editingBill.numberOfDays) || 1,
       billNumber: parseInt(editingBill.billNumber) || 0,
       roomRent: parseFloat(editingBill.roomRent) || 0,
       extraCharges: parseFloat(editingBill.extraCharges) || 0,
@@ -1478,9 +1480,7 @@ const HotelDashboard = () => {
     const fmt = (n) => `₹${n.toFixed(2)}`;
     const logoUrl = `/${hotel?.username || 'estay'}.png`;
 
-    const stayDays = (bill.arrivalDate && bill.departureDate)
-      ? Math.max(1, Math.round((new Date(bill.departureDate) - new Date(bill.arrivalDate)) / (1000 * 60 * 60 * 24)))
-      : null;
+    const stayDays = bill.numberOfDays ? parseInt(bill.numberOfDays) : 1;
 
     const todayStr = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
 
@@ -2395,6 +2395,18 @@ const HotelDashboard = () => {
                       </div>
                     </div>
 
+                    <div>
+                      <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Number of Days / Nights *</label>
+                      <input
+                        type="number"
+                        min="1"
+                        placeholder="Enter number of days"
+                        value={newBill.numberOfDays || 1}
+                        onChange={(e) => setNewBill({ ...newBill, numberOfDays: Math.max(1, parseInt(e.target.value) || 1) })}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 text-sm"
+                      />
+                    </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                       <div>
                         <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">Third Party Booking (If any)</label>
@@ -2783,6 +2795,17 @@ const HotelDashboard = () => {
                       <option value="PM">PM</option>
                     </select>
                   </div>
+                </div>
+
+                <div className="col-span-2">
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Number of Days / Nights *</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={editingBill.numberOfDays || 1}
+                    onChange={(e) => setEditingBill({ ...editingBill, numberOfDays: Math.max(1, parseInt(e.target.value) || 1) })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm"
+                  />
                 </div>
 
                 <div>
